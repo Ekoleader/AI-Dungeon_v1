@@ -8,7 +8,7 @@
 
 // Shown on the title screen so you can tell the iPad has the latest update.
 // Keep it the same as the ?v= numbers in index.html.
-const APP_VERSION = '2026-10-31b';
+const APP_VERSION = '2026-12-06';
 
 let game = loadGame() || newState();
 let showTitle = true;   // always open on the title screen; "Continue" resumes

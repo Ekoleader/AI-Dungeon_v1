@@ -2,17 +2,25 @@
 // their race, class, colour, a few picks (skin, hair) and words in their
 // "what do they look like?" description. Free, instant, and works offline.
 
-// Painted portraits for some race + class pairs (in img/heroes/). Heroes
-// without one, or whose player picks "Drawn", get the SVG cartoon below.
+// Painted portraits for every race + class pair (in img/heroes/). Heroes
+// whose player picks "Drawn" get the SVG cartoon below instead.
 const HERO_ART = {
   'dwarf-cleric': 'img/heroes/dwarf-cleric.jpg',
   'dwarf-fighter': 'img/heroes/dwarf-fighter.jpg',
+  'dwarf-rogue': 'img/heroes/dwarf-rogue.jpg',
+  'dwarf-wizard': 'img/heroes/dwarf-wizard.jpg',
+  'elf-cleric': 'img/heroes/elf-cleric.jpg',
+  'elf-fighter': 'img/heroes/elf-fighter.jpg',
   'elf-rogue': 'img/heroes/elf-rogue.jpg',
   'elf-wizard': 'img/heroes/elf-wizard.jpg',
+  'halfling-cleric': 'img/heroes/halfling-cleric.jpg',
+  'halfling-fighter': 'img/heroes/halfling-fighter.jpg',
   'halfling-rogue': 'img/heroes/halfling-rogue.jpg',
   'halfling-wizard': 'img/heroes/halfling-wizard.jpg',
   'human-cleric': 'img/heroes/human-cleric.jpg',
   'human-fighter': 'img/heroes/human-fighter.jpg',
+  'human-rogue': 'img/heroes/human-rogue.jpg',
+  'human-wizard': 'img/heroes/human-wizard.jpg',
 };
 
 function heroArt(hero) { return HERO_ART[`${hero.race}-${hero.cls}`] || null; }
