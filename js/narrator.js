@@ -62,6 +62,28 @@ async function askClaude(system, userText) {
   return text;
 }
 
+// A richer request for the book adventures: `system` may be a list of blocks
+// (so the book notes can be cached), `content` may hold page photos, and
+// `schema` asks Claude to answer in a fixed JSON shape the game can read.
+async function askClaudeRich({ system, content, schema, effort = 'low', maxTokens = 8000 }) {
+  const client = await getClient();
+  const request = {
+    model: CLAUDE_MODEL,
+    max_tokens: maxTokens,
+    output_config: schema ? { effort, format: { type: 'json_schema', schema } } : { effort },
+    betas: ['server-side-fallback-2026-07-01'],
+    fallbacks: 'default',
+    system,
+    messages: [{ role: 'user', content }],
+  };
+  const response = await client.beta.messages.create(request);
+  if (response.stop_reason === 'refusal') throw new Error('The Dungeon Master declined that request.');
+  if (response.stop_reason === 'max_tokens') throw new Error('The answer was too long and got cut off.');
+  const text = response.content.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+  if (!text) throw new Error('The Dungeon Master had nothing to say.');
+  return schema ? JSON.parse(text) : text;
+}
+
 function partySummary(party) {
   return party.map(h => {
     const lines = [
