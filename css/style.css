@@ -690,3 +690,14 @@ button.slot { min-width: 30px; }
 .page-kind { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: rgba(8, 8, 10, .85); border: 1px solid var(--gold-deep); }
 .page-num { display: inline-flex; align-items: center; }
 .cloud-state { display: flex; gap: 8px; align-items: center; }
+
+/* ---- Emoji swapped for gothic line icons everywhere (js/icons.js) --------------- */
+.g-icon.gx { width: 1.15em; height: 1.15em; vertical-align: -.22em; margin: 0 .12em; }
+.big .g-icon.gx { margin: 0 .2em 0 0; }
+.sigil .g-icon.gx, .sigil-badge .g-icon.gx, .badge-icon .g-icon.gx, .adv-icon .g-icon.gx, .owl .g-icon.gx { width: 1em; height: 1em; margin: 0; vertical-align: middle; }
+.sigil-badge .g-icon { color: #fff6df; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .6)); }
+.roll-small .g-icon, .helper.on .g-icon, .seg.on .g-icon, .chip.on .g-icon { color: currentColor; filter: none; }
+.badge:not(.earned) .g-icon { color: var(--ink-soft); filter: none; }
+.toast .g-icon { margin-right: .3em; }
+.entry.roll.bad .g-icon.gx { color: var(--ink-soft); filter: none; }
+.order-chip.now .g-icon { color: currentColor; filter: none; }
