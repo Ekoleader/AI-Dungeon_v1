@@ -701,3 +701,8 @@ button.slot { min-width: 30px; }
 .toast .g-icon { margin-right: .3em; }
 .entry.roll.bad .g-icon.gx { color: var(--ink-soft); filter: none; }
 .order-chip.now .g-icon { color: currentColor; filter: none; }
+
+/* Delete confirmations on My D&D books */
+.confirm-delete h3 { display: flex; align-items: center; gap: 8px; }
+.confirm-warn { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; border-radius: 10px; border: 2px solid var(--bad); background: rgba(163, 38, 47, .12); }
+.confirm-thumb { max-height: 220px; width: auto; margin-left: auto; margin-right: auto; }
