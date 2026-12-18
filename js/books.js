@@ -494,8 +494,9 @@ How to run the game:
 - options: 2-4 short, concrete things the spotlight hero could do next (under 10 words each). Players may also type their own idea.
 - Rolls: when the outcome is uncertain, ask for ONE roll with roll.needed true: who rolls, which skill, and the DC (use the book's DC if it has one). Use skill "attack" for weapon or spell attacks (the DC is the target's Armor Class) and "ability" with an ability for saving throws or plain ability checks. The app rolls the dice; you'll get the result next turn. When you ask for a roll, leave options empty and stop the narration at the moment of the roll.
 - Respect roll results exactly: a success succeeds, a failure fails. Never roll dice yourself.
-- Simplified rules for beginners: heroes are level 1-5 with no spell slots; each hero has a few once-per-adventure powers shown on their sheet. Keep fights short and fair: about 3 successful hits defeat a normal foe, and bosses take more. Adjust the book's monster numbers so a party of this size and level can win. Monster attacks hit for 2-8 damage; report every change to a hero's hit points in hp_changes (negative for damage, positive for healing). A hero at 0 HP is knocked out, not dead; friends can help them up.
+- Simplified rules for beginners: heroes are level 1-5; each hero has a few once-per-adventure powers shown on their sheet. Wizards and clerics also know the spells listed with them; the players track spell slots on their character sheets, so let them cast those spells in the story (use an "attack" roll or a saving throw when it matters). Keep fights short and fair: about 3 successful hits defeat a normal foe, and bosses take more. Adjust the book's monster numbers so a party of this size and level can win. Monster attacks hit for 2-8 damage; report every change to a hero's hit points in hp_changes (negative for damage, positive for healing). A hero at 0 HP is knocked out, not dead; friends can help them up.
 - Heroes may have a backstory, motivation and desire. Now and then, let the world brush against one of them.
+- map_photo: if one of the photos is a map (marked Map) that shows where the heroes are right now, give its PHOTO number so the app can put it on the table; otherwise 0. The map starts hidden under fog and the players uncover each area as they reach it, so describe places when the heroes get there, as usual.
 - table_mini: if a monster or villain is on stage, pick the closest stand-in from the players' miniature figures so they can put it on the table; otherwise "none".
 - pip_tip: one short beginner tip (under 35 words) about the rule or choice in this moment, in the voice of Pip the owl.
 - recap: the key facts so far in this part (where the heroes are, what they found, who they met, what's left to do), under 120 words. You will be given your last recap, so update it.
@@ -505,7 +506,7 @@ function bookTurnSchema() {
   return {
     type: 'object',
     additionalProperties: false,
-    required: ['scene_title', 'narration', 'spotlight', 'options', 'roll', 'hp_changes', 'table_mini', 'pip_tip', 'recap', 'chapter_complete'],
+    required: ['scene_title', 'narration', 'spotlight', 'options', 'roll', 'hp_changes', 'table_mini', 'map_photo', 'pip_tip', 'recap', 'chapter_complete'],
     properties: {
       scene_title: { type: 'string', description: 'Short name of the current place or moment.' },
       narration: { type: 'string' },
@@ -534,6 +535,7 @@ function bookTurnSchema() {
         },
       },
       table_mini: { type: 'string', enum: [...Object.keys(MONSTERS), 'none'] },
+      map_photo: { type: 'integer', description: 'PHOTO number of the map page showing where the heroes are now, or 0.' },
       pip_tip: { type: 'string' },
       recap: { type: 'string' },
       chapter_complete: { type: 'boolean' },
@@ -545,7 +547,8 @@ function bookHeroLines(party) {
   return party.map(h => {
     const skills = CLASSES[h.cls].skills.map(s => SKILLS[s].name).join(', ');
     const powers = (h.powers || []).map(p => `${POWERS[p.id].name}${p.used ? ' (used)' : ''}`).join(', ');
-    return `${partySummary([h])}\n  Trained skills: ${skills}. Powers: ${powers || 'none'}. AC about ${10 + Math.max(mod(h.scores.dex), h.cls === 'fighter' || h.cls === 'cleric' ? 6 : 1)}.`;
+    const spells = typeof spellSummary === 'function' ? spellSummary(h) : '';
+    return `${partySummary([h])}\n  Trained skills: ${skills}. Powers: ${powers || 'none'}. AC ${typeof armorClass === 'function' ? armorClass(h) : 12}.${spells ? ' ' + spells : ''}`;
   }).join('\n');
 }
 
@@ -671,6 +674,8 @@ function applyBookTurn(entry, turn) {
   b.recap = turn.recap || b.recap;
   b.pipTip = turn.pip_tip || b.pipTip;
   b.mini = turn.table_mini || 'none';
+  const mapPage = pagesOf(b.bookId)[Math.trunc(Number(turn.map_photo) || 0) - 1];
+  if (mapPage && mapPage.kind === 'map') showMapPage(mapPage.id);
   b.spotlight = turn.spotlight || '';
   const spot = heroByName(b.spotlight);
   if (spot) game.spotlight = game.party.indexOf(spot);
@@ -720,35 +725,17 @@ function bookRollBonus(hero, roll) {
 
 function renderBookGame() {
   const b = game.book;
-  const showPip = loadSettings().showPip;
   const oldLog = document.getElementById('log');
   const keepScroll = oldLog ? oldLog.scrollTop : 0;
   if (!oldLog) logSeen = -1;
-  const mini = MONSTERS[b.mini];
-  const maps = lib ? pagesOf(b.bookId).filter(p => p.kind === 'map').length : 0;
-  app.innerHTML = `
-    <section class="game ${showPip ? '' : 'no-pip'}">
-      <aside class="party-panel">${game.party.map(heroCard).join('')}</aside>
-      <section class="stage parchment">
-        <div class="scene-banner"><div class="scene-label"><span class="act">${esc(b.icon || '📖')} ${esc(b.title)} · ${esc(b.chapterTitle)}</span><span class="scene-name">${esc(b.sceneTitle || '')}</span></div>
-          <div class="banner-buttons">${maps ? '<button class="pip-toggle" data-action="book-maps">🗺️ Maps</button>' : ''}${game.phase === 'end' ? '' : '<button class="pip-toggle" data-action="pause">⏸ Pause</button>'}<button class="pip-toggle" data-action="toggle-pip" aria-pressed="${showPip}">${showPip ? '🦉 Hide Pip' : '🦉 Show Pip'}</button></div></div>
-        <div class="log" id="log">${game.log.map(logEntry).join('')}</div>
-        <div class="actions" id="actions">${renderBookActions()}</div>
-      </section>
-      ${showPip ? `<aside class="pip-panel">
-        ${mini && mini.art ? `<div class="pip-card table-mini"><div class="pick-label">Put this mini on the table</div><img src="${esc(mini.art)}" alt=""><b>${esc(mini.name)}</b><small>Your stand-in figure</small></div>` : ''}
-        <div class="pip-card">
-          <div class="pip-head"><span class="owl big">🦉</span><div><b>Pip's tip</b><div class="pip-topic">Right now</div></div></div>
-          <p>${esc(b.pipTip || '')}</p>
-        </div>
-        <div class="pip-ask">
-          <div class="pip-ask-label">Ask Pip</div>
-          <button class="chip" data-action="pip-quick" data-q="How do ability checks work?">How do checks work?</button>
-          <button class="chip" data-action="pip-quick" data-q="Can you give us a strategy hint for this scene?">Strategy hint</button>
-          <button class="chip strong" data-action="pip-open">✍️ Ask anything</button>
-        </div>
-      </aside>` : ''}
-    </section>`;
+  if (!lib) refreshLibrary(); // the map photos live in the library
+  app.innerHTML = gameFrame({
+    act: `${esc(b.title)} · ${esc(b.chapterTitle)}`,
+    title: esc(b.sceneTitle || ''),
+    visual: lib ? bookVisualHtml() : '',
+    actions: renderBookActions(),
+    pip: pipCard('Right now', b.pipTip),
+  });
   scrollLog(keepScroll);
 }
 
@@ -842,7 +829,7 @@ async function bookPlayerAction(text) {
   if (!text || busy) return;
   const b = game.book;
   const hero = b.spotlight === 'everyone' ? null : game.party[game.spotlight];
-  if (hero) addLog({ kind: 'player', speaker: hero.name, text, sigil: hero.sigil, color: hero.color });
+  if (hero) { addLog({ kind: 'player', speaker: hero.name, text, sigil: hero.sigil, color: hero.color }); speakAs(hero, text); }
   else addLog({ kind: 'player', speaker: 'The party', text, sigil: '🤝', color: '#5c4630' });
   award('roleplay');
   await bookTurn(`${hero ? hero.name : 'The whole party'} ${hero ? 'does this' : 'decides'}: "${text}"`);
@@ -856,12 +843,7 @@ function finishBookPart() {
   render();
 }
 
-function openBookMaps() {
-  const maps = pagesOf(game.book.bookId).filter(p => p.kind === 'map');
-  if (!maps.length) return;
-  openModal(`<h3>🗺️ Maps</h3><p class="small">These are the Dungeon Master's maps from your book, so they may show secrets!</p>
-    ${maps.map(p => `<figure class="map-fig"><img class="page-big" src="${URL.createObjectURL(p.image)}" alt=""><figcaption>${esc(p.label || 'Map')}</figcaption></figure>`).join('')}`);
-}
+function openBookMaps() { openMapPicker(); }
 
 // Pick the story back up after Continue or Resume.
 function resumeBookGame() {

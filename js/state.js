@@ -101,6 +101,8 @@ function buildHero(draft, index) {
     motivation: (draft.motivation || '').trim(),
     desire: (draft.desire || '').trim(),
     portrait: { ...(draft.portrait || {}) },
+    voice: { ...(draft.voice || {}) },
+    slotsUsed: [],
     level,
     xp: draft.xp || 0,
     pastDeeds: (draft.deeds || []).slice(0, 3).map(d => d.adventure + (d.outcome ? ' (' + d.outcome.toLowerCase() + ')' : '')),

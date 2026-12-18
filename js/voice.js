@@ -85,3 +85,34 @@ function speak(text, who = 'dm') {
     speechSynthesis.speak(u);
   });
 }
+
+// ---- Each hero's own voice ------------------------------------------------------
+//
+// A hero's voice is saved with the hero as { provider, name, pitch }.
+//   provider 'device'      one of the iPad's built-in voices (works today, free).
+//   provider 'elevenlabs'  reserved for a later update: custom character voices
+//                          from ElevenLabs. Until then it falls back to the iPad.
+// `name` is the voice's name ('' = the narrator's voice) and `pitch` is
+// 'low', 'normal' or 'high'.
+
+const VOICE_PITCHES = { low: 0.7, normal: 1, high: 1.35 };
+
+function heroVoice(hero) {
+  const v = hero?.voice || {};
+  return { provider: v.provider || 'device', name: v.name || '', pitch: VOICE_PITCHES[v.pitch] ? v.pitch : 'normal' };
+}
+
+// Speak a line as a hero. Unlike speak(), this doesn't interrupt anyone:
+// the line waits its turn after whatever is being read.
+function speakAs(hero, text) {
+  const settings = loadSettings();
+  if (!voice.supported || !settings.voiceOn || !text) return;
+  const v = heroVoice(hero);
+  // Later: if (v.provider === 'elevenlabs') { ...play the ElevenLabs clip...; return; }
+  const chosen = pickVoice(v.name || settings.voiceName);
+  const u = new SpeechSynthesisUtterance(cleanForSpeech(text));
+  if (chosen) { u.voice = chosen; u.lang = chosen.lang; }
+  u.rate = Number(settings.voiceRate) || 0.95;
+  u.pitch = VOICE_PITCHES[v.pitch];
+  speechSynthesis.speak(u);
+}
