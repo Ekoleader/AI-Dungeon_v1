@@ -381,7 +381,7 @@ function bookPanel(book) {
         ${busyHere ? `<button class="big small-big" data-action="book-stop">${gicon('stop')} Stop reading</button>`
           : `<button class="big small-big ${ready ? '' : 'primary'}" data-action="book-read" data-id="${book.id}" ${pages.length && (unread || !ready) && !reading ? '' : 'disabled'}>${gicon('tomeOpen')} Read the book</button>`}
         <button class="big small-big ${ready ? 'primary' : ''}" data-action="book-pick" data-id="${book.id}" ${ready ? '' : 'disabled'}>${gicon('sword')} Play</button>
-        <button class="icon-btn" data-action="book-delete" data-id="${book.id}" aria-label="Delete this book from the iPad" ${busyHere ? 'disabled' : ''}>${gicon('coffin')}</button>
+        <button class="icon-btn" data-action="book-delete" data-id="${book.id}" aria-label="Delete this book" title="Delete this book" ${busyHere ? 'disabled' : ''}>${gicon('coffin')}</button>
       </div>
       ${pages.length ? `<div class="page-grid">${pages.map((p, i) => `
         <button class="page-thumb ${p.notes ? 'read' : ''}" data-action="book-page" data-id="${p.id}" data-book="${book.id}" aria-label="Photo ${i + 1}">
@@ -409,6 +409,52 @@ function openPageViewer(bookId, pageId) {
       <button class="big small-big danger" data-action="page-delete" data-id="${p.id}" data-book="${bookId}">${gicon('coffin')} Remove photo</button>
     </div>
     ${p.notes ? `<details class="refresher"><summary>What Claude noted (Dungeon Master secrets!)</summary><div class="page-notes">${paragraphs(p.notes)}</div></details>` : '<p class="small">Claude hasn\'t read this page yet.</p>'}`);
+}
+
+// ---- Deleting, with a "are you sure?" step ------------------------------------------------
+
+// Delete-everywhere warning: with ☁️ Drive sync, a delete on one iPad is copied to
+// Google Drive and to every other iPad that syncs (cloud.js remembers it until then).
+function driveDeleteNote(what) {
+  const syncing = typeof cloudLastSync === 'function' && (cloudLastSync() > 0 || cloudSignedIn());
+  return syncing
+    ? `<p class="confirm-warn">${gicon('warn')}<span><b>This also deletes it from Google Drive and from every other iPad that syncs your books</b>, the next time they sync. ${what} can't be brought back.</span></p>`
+    : `<p class="confirm-warn">${gicon('warn')}<span>${what} can't be brought back.</span></p>`;
+}
+
+function openDeleteBook(bookId) {
+  const book = bookById(bookId);
+  if (!book) return;
+  const pages = pagesOf(bookId).length;
+  openModal(`
+    <div class="confirm-delete">
+      <h3>${gicon('coffin', 'h-icon')} Delete this book?</h3>
+      <p>You're about to delete <b>${esc(book.title)}</b>: ${pages} photo${pages === 1 ? '' : 's'}, all of Claude's notes, and the chapter plan.</p>
+      ${driveDeleteNote('The photos and notes')}
+      <p class="small">Your paused adventures and heroes are kept. Your paper book is safe too!</p>
+      <div class="button-row">
+        <button class="big primary" data-action="close-modal">Keep the book</button>
+        <button class="big danger" data-action="book-delete-yes" data-id="${esc(bookId)}">${gicon('coffin')} Delete forever</button>
+      </div>
+    </div>`);
+}
+
+function openDeletePage(bookId, pageId) {
+  const pages = pagesOf(bookId);
+  const i = pages.findIndex(p => p.id === pageId);
+  if (i < 0) return;
+  const p = pages[i];
+  openModal(`
+    <div class="confirm-delete">
+      <h3>${gicon('coffin', 'h-icon')} Remove photo ${i + 1}?</h3>
+      <img class="page-big confirm-thumb" src="${thumbUrl(p)}" alt="">
+      <p>This removes photo ${i + 1}${p.label ? ` (${esc(p.label)})` : ''} and Claude's notes for it from <b>${esc(bookById(bookId)?.title || 'this book')}</b>.</p>
+      ${driveDeleteNote('The photo')}
+      <div class="button-row">
+        <button class="big primary" data-action="book-page" data-book="${esc(bookId)}" data-id="${esc(pageId)}">Keep it</button>
+        <button class="big danger" data-action="page-delete-yes" data-book="${esc(bookId)}" data-id="${esc(pageId)}">${gicon('coffin')} Remove photo</button>
+      </div>
+    </div>`);
 }
 
 async function newBook(presetKey) {
@@ -889,13 +935,11 @@ document.addEventListener('click', event => {
     case 'book-add': pickPhotos(id, el.dataset.value); break;
     case 'book-read': readBook(id); break;
     case 'book-stop': if (reading) { reading.stop = true; toast('Stopping after this page...'); } break;
-    case 'book-delete': {
-      const book = bookById(id);
-      if (book && confirm(`Delete "${book.title}" and all its photos and notes from this iPad?`)) {
-        dbDeleteBook(id).then(refreshLibrary).catch(err => toast(err.message));
-      }
+    case 'book-delete': openDeleteBook(id); break;
+    case 'book-delete-yes':
+      closeModal();
+      dbDeleteBook(id).then(refreshLibrary).then(() => toast('The book was deleted.')).catch(err => toast(err.message));
       break;
-    }
     case 'book-page': openPageViewer(el.dataset.book, id); break;
     case 'page-kind': {
       const p = pagesOf(el.dataset.book).find(x => x.id === id);
@@ -914,11 +958,8 @@ document.addEventListener('click', event => {
       Promise.all([dbPutPage(a), dbPutPage(b)]).then(refreshLibrary).then(() => openPageViewer(el.dataset.book, id));
       break;
     }
-    case 'page-delete':
-      if (confirm('Remove this photo from the book?')) {
-        dbDeletePage(id).then(refreshLibrary).then(closeModal);
-      }
-      break;
+    case 'page-delete': openDeletePage(el.dataset.book, id); break;
+    case 'page-delete-yes': dbDeletePage(id).then(refreshLibrary).then(closeModal).then(() => toast('Photo removed.')); break;
     case 'book-pick': openChapterPicker(id); break;
     case 'book-start': startBookAdventure(id, Number(el.dataset.value)); break;
     case 'book-option': bookPlayerAction(game.book?.options?.[Number(el.dataset.index)]); break;
