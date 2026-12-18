@@ -45,17 +45,20 @@ async function getClient() {
 function resetClaudeClient() { claudeClient = null; }
 
 async function askClaude(system, userText) {
-  const client = await getClient();
-  const response = await client.beta.messages.create({
-    model: CLAUDE_MODEL,
-    max_tokens: 8000,
-    output_config: { effort: 'low' },
-    // If a request is ever declined, the API retries it on a fallback model.
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
-    system,
-    messages: [{ role: 'user', content: userText }],
-  });
+  let response;
+  try {
+    const client = await getClient();
+    response = await client.beta.messages.create({
+      model: CLAUDE_MODEL,
+      max_tokens: 8000,
+      output_config: { effort: 'low' },
+      // If a request is ever declined, the API retries it on a fallback model.
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      system,
+      messages: [{ role: 'user', content: userText }],
+    });
+  } catch (err) { throw explainClaudeError(err); }
   if (response.stop_reason === 'refusal') throw new Error('The narrator declined that request.');
   const text = response.content.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
   if (!text) throw new Error('The narrator had nothing to say.');
@@ -66,7 +69,8 @@ async function askClaude(system, userText) {
 // (so the book notes can be cached), `content` may hold page photos, and
 // `schema` asks Claude to answer in a fixed JSON shape the game can read.
 async function askClaudeRich({ system, content, schema, effort = 'low', maxTokens = 8000 }) {
-  const client = await getClient();
+  let client;
+  try { client = await getClient(); } catch (err) { throw explainClaudeError(err); }
   const request = {
     model: CLAUDE_MODEL,
     max_tokens: maxTokens,
@@ -76,12 +80,51 @@ async function askClaudeRich({ system, content, schema, effort = 'low', maxToken
     system,
     messages: [{ role: 'user', content }],
   };
-  const response = await client.beta.messages.create(request);
+  let response;
+  try {
+    response = await client.beta.messages.create(request);
+  } catch (err) {
+    // Some API accounts can't use the refusal-fallback beta yet: try once without it.
+    if ((err.status === 400 || err.status === 403) && /fallback|beta/i.test(apiErrorText(err))) {
+      delete request.betas; delete request.fallbacks;
+      try { response = await client.messages.create(request); } catch (err2) { throw explainClaudeError(err2); }
+    } else throw explainClaudeError(err);
+  }
   if (response.stop_reason === 'refusal') throw new Error('The Dungeon Master declined that request.');
   if (response.stop_reason === 'max_tokens') throw new Error('The answer was too long and got cut off.');
   const text = response.content.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
   if (!text) throw new Error('The Dungeon Master had nothing to say.');
   return schema ? JSON.parse(text) : text;
+}
+
+// The API's own words for an error, if it sent any.
+function apiErrorText(err) {
+  return String(err?.error?.error?.message || err?.error?.message || err?.message || err || '');
+}
+
+// Turn a Claude API error into a plain-English reason and what to do about it.
+// The real message from the API is kept on the end, so nothing is hidden.
+function explainClaudeError(err) {
+  if (err && err.explained) return err;
+  const status = err?.status;
+  const raw = apiErrorText(err);
+  let why;
+  if (/credit balance|billing|purchase credits/i.test(raw)) why = 'Your Anthropic API account is out of credit. Add credit at console.anthropic.com under Billing, then try again.';
+  else if (status === 401) why = 'The API key was refused. It may have a typo, or it was deleted in the Anthropic Console. Paste the key again in Settings (each browser and device keeps its own copy).';
+  else if (status === 403) why = 'The API key works but isn\'t allowed to do this (its workspace may block this model or feature). Check the key\'s workspace in the Anthropic Console.';
+  else if (status === 404) why = 'The AI model wasn\'t found for this key. The app may need an update.';
+  else if (status === 413 || /too large|exceeds.*(size|limit)|image.*(dimension|size)/i.test(raw)) why = 'A page photo was too big for Claude. Remove that photo and add it again.';
+  else if (status === 429) why = 'Too many requests, or the account hit its spending limit. Wait a minute and tap Read the book again, or raise the limit in the Anthropic Console.';
+  else if (status === 529 || status >= 500) why = 'Claude\'s servers are busy right now. Wait a minute and try again.';
+  else if (status === 400) why = 'Claude couldn\'t use that request.';
+  else if (/failed to fetch|import|module/i.test(raw) && !status) why = 'The app couldn\'t load the Claude connection code. Check the internet connection and reload the page.';
+  else if (/connection|network|load failed|timed? ?out/i.test(raw)) why = 'The iPad couldn\'t reach Claude. Check the Wi-Fi and try again.';
+  else why = 'Claude couldn\'t answer.';
+  const e = new Error(raw && !why.includes(raw) ? `${why} (Details: ${raw.slice(0, 200)})` : why);
+  e.status = status;
+  e.explained = true;
+  e.stopAll = [401, 403, 404].includes(status) || /credit balance|billing/i.test(raw) || (!status && /import|module/i.test(raw));
+  return e;
 }
 
 function partySummary(party) {

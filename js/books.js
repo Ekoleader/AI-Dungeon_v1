@@ -106,6 +106,7 @@ const PAGE_KINDS = {
 let lib = null;            // { books: [...], pages: { bookId: [...] } }
 let libLoading = false;
 let libError = '';
+const readError = {};      // book id → the last reason Claude couldn't read it
 let reading = null;        // { bookId, done, total, stop } while Claude reads a book
 const thumbUrls = {};      // page id → picture address for the thumbnails
 
@@ -290,7 +291,8 @@ async function readBook(bookId) {
     try { await readPage(page); } catch (err) {
       console.warn('Could not read a page', err);
       reading.failed++;
-      if (/api key|authentication|401|403/i.test(err.message || '')) { toast('Claude couldn\'t be reached: check the API key in Settings.'); reading.stop = true; }
+      reading.lastError = err.message || String(err);
+      if (err.stopAll) { reading.stop = true; reading.blocked = true; }
     }
     reading.done++;
     render();
@@ -300,11 +302,14 @@ async function readBook(bookId) {
     try { await planChapters(book); } catch (err) {
       console.warn('Could not plan chapters', err);
       reading.failed++;
+      reading.lastError = err.message || String(err);
     }
   }
-  const failed = reading.failed, stopped = reading.stop;
+  const failed = reading.failed, stopped = reading.stop, blocked = reading.blocked, lastError = reading.lastError || '';
   reading = null;
+  readError[bookId] = failed ? lastError : '';
   await refreshLibrary();
+  if (blocked) { toast('Claude couldn\'t read the book. ' + lastError); return; }
   if (stopped) return;
   toast(failed ? `Claude read most of the book, but ${failed} step${failed === 1 ? '' : 's'} failed. Tap Read the book again to retry.` : 'Claude has read the book. It\'s ready to play!');
 }
@@ -367,6 +372,7 @@ function bookPanel(book) {
         <span class="adv-icon">${bookGlyph(book, 'lg')}</span>
         <div class="book-title-wrap"><div class="adv-title">${esc(book.title)}</div><small>${counts || 'Empty'} · ${esc(status)}</small></div>
       </div>
+      ${!busyHere && readError[book.id] ? `<p class="book-warn">${gicon('warn')}<span>${esc(readError[book.id])}</span></p>` : ''}
       ${busyHere ? `<div class="read-bar"><div style="width:${Math.round(100 * reading.done / reading.total)}%"></div></div>` : ''}
       <div class="button-row">
         ${Object.keys(PAGE_KINDS).map(k => `<button class="big small-big" data-action="book-add" data-id="${book.id}" data-value="${k}" ${busyHere ? 'disabled' : ''}>${pageGlyph(k)} ${PAGE_KINDS[k].add}</button>`).join('')}
