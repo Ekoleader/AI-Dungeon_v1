@@ -39,6 +39,17 @@ The D&D rules you'll learn along the way are ability checks, modifiers, Difficul
 
 > Clearing Safari's website data, or not opening the game for many weeks, can erase what's stored on the iPad. That's what the backup file is for.
 
+## Adventures from your own books (📚 My D&D books)
+
+Own *Dragon of Icespire Peak*, *Dragons of Stormwreck Isle* or another adventure book? Play it here with the AI Dungeon Master.
+
+1. On the main menu, tap **📚 My D&D books**, then tap the book's name (or **➕ Another book**).
+2. Tap **📜 Add story pages**, **👹 Add monster sheets** or **🗺️ Add maps**. On the iPad choose **Take Photo** (one page per photo, book flat, good light) or **Photo Library** to pick many at once. Tap a thumbnail to change its type, reorder it or remove it.
+3. Tap **📖 Read the book**. Claude reads each photo once and writes Dungeon Master notes, then splits the book into parts you can play one evening at a time. It costs roughly 2 cents a page on your API account. Keep the app open until the bar fills.
+4. Gather a party, then pick the book at the bottom of **Choose your adventure** and choose a part. Claude follows the book, asks for rolls (the app rolls and does the maths), tracks hit points, and tells you which of your monster minis to put on the table.
+
+**Privacy and copyright:** the photos and notes are stored only in this iPad's Safari (IndexedDB). They are never added to this code, the GitHub repository or the backup file; they're only sent to Claude, with your own key, to run your game. Keep your originals in Photos: clearing Safari's website data erases them here. Book adventures need the AI Dungeon Master; the offline written story can't run them, because the story is in your book. Please never commit book pages, maps or notes to this public repository.
+
 ## Playing it
 
 **Live game:** https://ekoleader.github.io/AI-Dungeon_v1/ (works once GitHub Pages is switched on, see below).
@@ -98,6 +109,7 @@ Claude is handed each scene's written text as "key facts" and asked to retell it
 | `js/portrait.js` | Draws each hero's portrait as an SVG picture from their race, class, colour and description. | Add a new word to `LOOK_WORDS`, like *tattoo*, and draw it. |
 | `js/dice.js` | Rolling dice (advantage, Halfling luck) and the spinning-die animation. | Make the animation longer by changing `duration`. |
 | `js/narrator.js` | Talks to Claude for the DM and Pip, with the offline fallbacks. | Rewrite `DM_SYSTEM` to make the narrator a pirate. |
+| `js/books.js` | 📚 My D&D books: stores your page photos in IndexedDB, has Claude read them, and runs book adventures with structured JSON answers (`bookTurnSchema()`). | Change `BOOK_DM_SYSTEM` to make fights shorter or longer. |
 | `js/voice.js` | Reads the story aloud with the browser's built-in speech (Web Speech API). | Change Pip's `pitch` to make the owl squeakier. |
 | `js/app.js` | The game itself: draws each screen with `render()` and handles every tap through `data-action` attributes. | Find `case 'roll':` and follow what happens when you roll. |
 

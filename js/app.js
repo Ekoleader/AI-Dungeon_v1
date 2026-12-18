@@ -8,7 +8,7 @@
 
 // Shown on the title screen so you can tell the iPad has the latest update.
 // Keep it the same as the ?v= numbers in index.html.
-const APP_VERSION = '2026-12-06b';
+const APP_VERSION = '2026-12-07a';
 
 let game = loadGame() || newState();
 let showTitle = true;   // always open on the title screen; "Continue" resumes
@@ -83,6 +83,7 @@ function award(id) {
 // Whose turn is it right now? Used to highlight a hero card.
 function activeHeroId() {
   if (!game.party.length) return null;
+  if (isBookGame()) return bookActiveHeroId();
   if (game.phase === 'intro') return game.party[game.introIndex]?.id;
   if (game.phase === 'check') return game.pending?.heroId;
   if (game.phase === 'battle') return game.battle?.order[game.battle.turn];
@@ -95,9 +96,11 @@ function activeHeroId() {
 function render() {
   applyTextSize();
   if (view === 'heroes') renderHall();
+  else if (view === 'books') renderLibrary();
   else if (showTitle) renderTitle();
   else if (game.screen === 'setup') renderSetup();
   else if (game.screen === 'pick') renderPick();
+  else if (game.screen === 'game' && isBookGame()) renderBookGame();
   else if (game.screen === 'game') renderGame();
   else renderTitle();
   const badgeCount = Object.keys(game.badges).length;
@@ -145,6 +148,7 @@ function renderTitle() {
           ${canContinue ? `<button class="big primary" data-action="continue">▶ Continue the adventure</button>` : ''}
           <button class="big ${canContinue ? '' : 'primary'}" data-action="new-party">✨ Gather a new party</button>
           <button class="big" data-action="hall">🏰 Hall of Heroes${heroes ? ` <small>(${heroes})</small>` : ''}</button>
+          <button class="big" data-action="books">📚 My D&amp;D books</button>
         </div>
         ${shelf.length ? `<div class="shelf">
           <div class="pick-label">⏸ Paused adventures</div>
@@ -202,6 +206,7 @@ function resumePaused(id) {
   view = null;
   logSeen = -1;
   keepScreenAwake();
+  if (game.screen === 'game' && isBookGame()) { resumeBookGame(); return; }
   if (game.screen === 'game' && (game.phase === 'narrating' || !game.phase)) { game.log = game.log.filter(e => !e.pending); enterScene(); return; }
   render();
 }
@@ -437,13 +442,14 @@ function renderPick() {
         <p>${listNames(game.party.map(h => esc(h.name)))}, where will you go? Every adventure takes about 30-45 minutes, has three acts, and teaches the same rules in a new story. There's no wrong order.</p>
       </div>
       <div class="adventure-grid">${cards}</div>
+      ${bookCardsHtml()}
     </section>`;
 }
 
 function startAdventure(id) {
   if (!ADVENTURE_BY_ID[id]) return;
   rebuildPartyFromRoster(); // fresh HP and abilities, plus any levels gained since last time
-  Object.assign(game, { rosterResults: null, adventureId: id, screen: 'game', sceneIndex: 0, log: [], flags: {}, inspiration: 0, spotlight: -1, battle: null, group: null, pending: null, phase: null });
+  Object.assign(game, { book: null, rosterResults: null, adventureId: id, screen: 'game', sceneIndex: 0, log: [], flags: {}, inspiration: 0, spotlight: -1, battle: null, group: null, pending: null, phase: null });
   keepScreenAwake();
   enterScene();
 }
@@ -1442,6 +1448,7 @@ document.addEventListener('click', event => {
       showTitle = false;
       if (game.screen === 'game') {
         keepScreenAwake();
+        if (isBookGame()) { resumeBookGame(); return; }
         // If the app was closed mid-sentence, finish the scene properly.
         if (game.phase === 'narrating' || !game.phase) { game.log = game.log.filter(e => !e.pending); enterScene(); return; }
       }
