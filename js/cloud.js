@@ -393,7 +393,7 @@ function cloudPanelHtml() {
     <details class="refresher"><summary>How do I set up Google Drive? (once, about 15 minutes)</summary>
       <ol class="book-steps">
         <li>On a computer or the iPad, open <b>console.cloud.google.com</b> and sign in with the Google account whose Drive you want to use.</li>
-        <li>Make a new project (call it "First Quest").</li>
+        <li>Make a new project (yours is called "AIDM-First-Quest").</li>
         <li>Search for <b>Google Drive API</b> and tap <b>Enable</b>.</li>
         <li>Open <b>Google Auth Platform</b> (or "OAuth consent screen"). Choose <b>External</b>, fill in the app name and your email. Under <b>Audience</b>, add your own Gmail address as a <b>test user</b>.</li>
         <li>Under <b>Data access</b>, add the scope <b>.../auth/drive.appdata</b>.</li>
