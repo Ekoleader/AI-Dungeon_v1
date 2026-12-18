@@ -3,9 +3,11 @@
 // How it works:
 //   1. In 📚 My books, you photograph (or pick) pages from a book you own:
 //      story pages, monster sheets and maps.
-//   2. The photos are stored ONLY on this iPad, in the browser's IndexedDB
+//   2. The photos are stored on this iPad, in the browser's IndexedDB
 //      (a bigger storage box than localStorage, made for files). They are never
 //      put in the game's code, the GitHub repository or the backup file.
+//      ☁️ Google Drive sync (cloud.js) can copy them, locked with your passphrase,
+//      to your own Drive so other iPads can use them.
 //   3. "Read the book" sends each photo once to Claude (with your own API key),
 //      which writes Dungeon Master notes for that page. The notes stay on the iPad too.
 //   4. When you play, Claude runs the adventure from those notes: it narrates,
@@ -54,17 +56,30 @@ async function bookTx(stores, mode, job) {
 }
 
 const dbAllBooks = () => bookTx('books', 'readonly', tx => tx.objectStore('books').getAll());
-const dbPutBook = book => bookTx('books', 'readwrite', tx => tx.objectStore('books').put(book));
 const dbPagesFor = bookId => bookTx('pages', 'readonly', tx => tx.objectStore('pages').index('bookId').getAll(bookId));
-const dbPutPage = page => bookTx('pages', 'readwrite', tx => tx.objectStore('pages').put(page));
-const dbDeletePage = id => bookTx('pages', 'readwrite', tx => tx.objectStore('pages').delete(id));
 
-async function dbDeleteBook(bookId) {
+// "Raw" saves keep the record exactly as given (☁️ Drive sync uses them for downloads).
+const dbPutBookRaw = book => bookTx('books', 'readwrite', tx => tx.objectStore('books').put(book));
+const dbPutPageRaw = page => bookTx('pages', 'readwrite', tx => tx.objectStore('pages').put(page));
+const dbDeletePageRaw = id => bookTx('pages', 'readwrite', tx => tx.objectStore('pages').delete(id));
+async function dbDeleteBookRaw(bookId) {
   const pages = await dbPagesFor(bookId);
   await bookTx(['books', 'pages'], 'readwrite', tx => {
     pages.forEach(p => tx.objectStore('pages').delete(p.id));
     return tx.objectStore('books').delete(bookId);
   });
+  return pages;
+}
+
+// Normal saves stamp the time, so ☁️ Drive sync knows which copy is newest (see cloud.js).
+const cloudHook = (fn, ...args) => { if (typeof window[fn] === 'function') window[fn](...args); };
+async function dbPutBook(book) { book.updatedAt = Date.now(); await dbPutBookRaw(book); cloudHook('cloudChanged'); }
+async function dbPutPage(page) { page.updatedAt = Date.now(); await dbPutPageRaw(page); cloudHook('cloudChanged'); }
+async function dbDeletePage(id) { await dbDeletePageRaw(id); cloudHook('cloudForget', 'page', id); }
+async function dbDeleteBook(bookId) {
+  const pages = await dbDeleteBookRaw(bookId);
+  pages.forEach(p => cloudHook('cloudForget', 'page', p.id));
+  cloudHook('cloudForget', 'book', bookId);
 }
 
 // Ask Safari not to clear the book pages when the iPad runs low on space.
@@ -308,7 +323,7 @@ function renderLibrary() {
     <section class="hall books">
       <div class="setup-intro parchment">
         <h2>📚 My D&amp;D books</h2>
-        <p>Play the adventures from books you own. Add photos of the story pages, monster sheets and maps, let Claude read them once, then pick the book when you choose an adventure. <b>Your photos stay on this iPad only.</b></p>
+        <p>Play the adventures from books you own. Add photos of the story pages, monster sheets and maps, let Claude read them once, then pick the book when you choose an adventure. <b>Your photos stay on this iPad</b>, unless you switch on ☁️ Google Drive sync below, which locks them with your passphrase first.</p>
         ${ai ? '' : '<p class="book-warn">🔮 Book adventures need the AI Dungeon Master. Add your Claude API key in ⚙️ Settings and switch it on. The written offline story can\'t run them, because the story lives in your book.</p>'}
         ${libError ? `<p class="book-warn">⚠️ ${esc(libError)}</p>` : ''}
         <div class="button-row">
@@ -326,7 +341,8 @@ function renderLibrary() {
           </ol>
         </details>
       </div>
-      ${lib.books.length ? lib.books.map(bookPanel).join('') : '<div class="parchment empty-hall"><p>No books yet. Tap a book button above to start.</p></div>'}
+      ${lib.books.length ? lib.books.map(bookPanel).join('') : '<div class="parchment empty-hall"><p>No books yet. Tap a book button above to start, or sync them from ☁️ Google Drive below.</p></div>'}
+      ${typeof cloudPanelHtml === 'function' ? cloudPanelHtml() : ''}
     </section>`;
 }
 
