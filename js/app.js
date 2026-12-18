@@ -8,7 +8,7 @@
 
 // Shown on the title screen so you can tell the iPad has the latest update.
 // Keep it the same as the ?v= numbers in index.html.
-const APP_VERSION = '2026-12-18b';
+const APP_VERSION = '2026-12-18d';
 
 let game = loadGame() || newState();
 let showTitle = true;   // always open on the title screen; "Continue" resumes
@@ -122,19 +122,42 @@ function updateVoiceButton() {
 
 // ---- The Menu (top right) ---------------------------------------------------------
 
+// Gothic line icons for the Menu (drawn in the lantern colour).
+const MENU_ICONS = {
+  // a pointed cathedral arch with a door
+  home: '<path d="M4 21V11c0-4.4 3.6-8 8-8s8 3.6 8 8v10"/><path d="M9 21v-6a3 3 0 0 1 6 0v6"/><path d="M2 21h20"/><path d="M12 3v2"/>',
+  // an hourglass
+  pause: '<path d="M6 3h12M6 21h12"/><path d="M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9"/><path d="M9.5 18.5h5"/>',
+  // an owl
+  pip: '<path d="M5 9c0-3 3-5 7-5s7 2 7 5v6c0 3.5-3 6-7 6s-7-2.5-7-6z"/><path d="M5 6 3.5 3.5M19 6l1.5-2.5"/><circle cx="9" cy="10" r="2"/><circle cx="15" cy="10" r="2"/><path d="m11 13 1 1.5 1-1.5"/><path d="M9 17c1 1 5 1 6 0"/>',
+  // a heraldic shield with a star
+  badges: '<path d="M12 2 4 5v6c0 5 3.5 9 8 11 4.5-2 8-6 8-11V5z"/><path d="m12 8 1.2 2.4 2.6.4-1.9 1.8.5 2.6L12 14l-2.4 1.2.5-2.6-1.9-1.8 2.6-.4z"/>',
+  // a church bell, ringing or silenced
+  voiceOn: '<path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4z"/><path d="M10 21a2 2 0 0 0 4 0"/><path d="M12 3v2"/><path d="M2 9c.5-2 1.5-3.5 3-4.5M22 9c-.5-2-1.5-3.5-3-4.5"/>',
+  voiceOff: '<path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4z"/><path d="M10 21a2 2 0 0 0 4 0"/><path d="M12 3v2"/><path d="M3 3l18 18"/>',
+  // a candle
+  tips: '<path d="M12 2c-1.5 2-1.5 3.5 0 4.5 1.5-1 1.5-2.5 0-4.5z"/><path d="M12 6.5V9"/><rect x="9" y="9" width="6" height="10" rx="1"/><path d="M6 21h12M8 19h8"/>',
+  // an old iron key
+  settings: '<circle cx="7" cy="12" r="4"/><circle cx="7" cy="12" r="1.5"/><path d="M11 12h11M18 12v3M21 12v4"/>',
+};
+
+function menuIcon(name) {
+  return `<svg class="menu-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MENU_ICONS[name]}</svg>`;
+}
+
 function menuItems() {
   const inGame = !showTitle && !view && game.screen === 'game';
   const s = loadSettings();
   const n = Object.keys(game.badges).length;
   const items = [];
-  if (!showTitle || view) items.push(['home', '🏠 Main menu']);
-  if (inGame && game.phase !== 'end') items.push(['pause', '⏸ Pause adventure']);
-  items.push(['pip-open', '🦉 Ask Pip the owl']);
-  items.push(['badges', `🏅 Badges${n ? ` (${n})` : ''}`]);
-  if (voice.supported) items.push(['toggle-voice', s.voiceOn ? '🔊 Narrator voice: on' : '🔇 Narrator voice: off']);
-  if (inGame) items.push(['toggle-pip', s.showPip ? '🦉 Hide Pip\'s tips' : '🦉 Show Pip\'s tips']);
-  items.push(['settings', '⚙️ Settings']);
-  return items.map(([action, label]) => `<button role="menuitem" data-action="${action}">${label}</button>`).join('');
+  if (!showTitle || view) items.push(['home', 'home', 'Main menu']);
+  if (inGame && game.phase !== 'end') items.push(['pause', 'pause', 'Pause adventure']);
+  items.push(['pip-open', 'pip', 'Ask Pip the owl']);
+  items.push(['badges', 'badges', `Badges${n ? ` <span class="menu-count">${n}</span>` : ''}`]);
+  if (voice.supported) items.push(['toggle-voice', s.voiceOn ? 'voiceOn' : 'voiceOff', s.voiceOn ? 'Narrator voice: on' : 'Narrator voice: off']);
+  if (inGame) items.push(['toggle-pip', 'tips', s.showPip ? 'Hide Pip\'s tips' : 'Show Pip\'s tips']);
+  items.push(['settings', 'settings', 'Settings']);
+  return items.map(([action, icon, label]) => `<button role="menuitem" data-action="${action}">${menuIcon(icon)}<span>${label}</span></button>`).join('');
 }
 
 function openMenu() {

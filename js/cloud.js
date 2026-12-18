@@ -142,15 +142,15 @@ function cloudTokenClient() {
     client_id: cloudClientId(),
     scope: CLOUD_SCOPE,
     callback: resp => {
-      if (resp.error || !resp.access_token) { cloud.pass = ''; toast('☁️ Google sign-in didn\'t finish.'); return; }
+      if (resp.error || !resp.access_token) { cloud.pass = ''; toast('Google sign-in didn\'t finish.'); return; }
       if (google.accounts.oauth2.hasGrantedAllScopes && !google.accounts.oauth2.hasGrantedAllScopes(resp, CLOUD_SCOPE)) {
-        cloud.pass = ''; toast('☁️ Please tick the box that lets First Quest use its own Drive folder.'); return;
+        cloud.pass = ''; toast('Please tick the box that lets First Quest use its own Drive folder.'); return;
       }
       cloud.token = resp.access_token;
       cloud.tokenUntil = Date.now() + (Number(resp.expires_in) || 3600) * 1000;
       cloudStart();
     },
-    error_callback: () => { cloud.pass = ''; toast('☁️ The Google window was closed or blocked.'); },
+    error_callback: () => { cloud.pass = ''; toast('The Google window was closed or blocked.'); },
   });
   return cloud.tokenClient;
 }
@@ -159,17 +159,17 @@ function cloudTokenClient() {
 // so we ask for it right here, before anything slow happens.
 function cloudSyncTap() {
   if (!cloudClientId()) { toast('Paste your Google Client ID first.'); return; }
-  if (cloud.syncing) { toast('☁️ Already syncing...'); return; }
+  if (cloud.syncing) { toast('Already syncing...'); return; }
   if (!cloud.key) {
     const field = document.getElementById('cloud-pass');
     cloud.pass = field ? field.value : '';
-    if (cloud.pass.length < 8) { cloud.pass = ''; toast('🔑 Type your passphrase (8 characters or more).'); return; }
+    if (cloud.pass.length < 8) { cloud.pass = ''; toast('Type your passphrase (8 characters or more).'); return; }
     if (field) field.value = '';
   }
   if (cloudSignedIn()) { cloudStart(); return; }
   if (!(window.google && google.accounts && google.accounts.oauth2)) {
-    cloudLoadGoogle().catch(err => toast('⚠️ ' + err.message));
-    toast('☁️ Getting Google ready... tap Sync again in a moment.');
+    cloudLoadGoogle().catch(err => toast(err.message));
+    toast('Getting Google ready... tap Sync again in a moment.');
     return;
   }
   cloudTokenClient().requestAccessToken({ prompt: '' });
@@ -179,7 +179,7 @@ function cloudSyncTap() {
 
 async function drive(url, options = {}) {
   const res = await fetch(url, { ...options, headers: { Authorization: `Bearer ${cloud.token}`, ...(options.headers || {}) } });
-  if (res.status === 401) { cloud.token = null; throw new Error('Google sign-in ran out. Tap ☁️ Sync again.'); }
+  if (res.status === 401) { cloud.token = null; throw new Error('Google sign-in ran out. Tap Sync again.'); }
   if (res.status === 403 && /storageQuota|quota/i.test(await res.clone().text())) throw new Error('Your Google Drive is full.');
   if (!res.ok) throw new Error(`Google Drive said no (${res.status}).`);
   return res;
@@ -247,7 +247,7 @@ async function cloudStart() {
   if (cloud.key) { cloudSync(); return; }
   const pass = cloud.pass;
   cloud.pass = '';
-  cloud.syncing = true; cloud.progress = '🔑 Checking the passphrase...'; cloudRender();
+  cloud.syncing = true; cloud.progress = 'Checking the passphrase...'; cloudRender();
   try {
     const files = await driveList();
     const found = await cloudUnlockWith(pass, files);
@@ -255,7 +255,7 @@ async function cloudStart() {
     if (!found) { cloudConfirmNewPassphrase(pass); return; }
   } catch (err) {
     cloud.syncing = false; cloud.progress = '';
-    toast('⚠️ ' + err.message); cloudRender();
+    toast(err.message); cloudRender();
     return;
   }
   cloudSync();
@@ -266,11 +266,11 @@ function cloudConfirmNewPassphrase(pass) {
   cloud.pendingNew = pass;
   cloud.progress = ''; cloudRender();
   openModal(`
-    <h3>🔑 Make your passphrase</h3>
+    <h3>${gicon('lock','h-icon')} Make your passphrase</h3>
     <p>This is the first time this Google Drive is used. Type the passphrase again to make sure it's right.</p>
     <p class="small">Write it down somewhere safe. If it's lost, nobody (not even Claude) can unlock the Drive copy.</p>
     <label>Passphrase again<input type="password" id="cloud-pass2" autocomplete="off"></label>
-    <div class="button-row"><button class="big primary" data-action="cloud-confirm">🔒 Lock and upload</button></div>`);
+    <div class="button-row"><button class="big primary" data-action="cloud-confirm">${gicon('lock')} Lock and upload</button></div>`);
 }
 
 async function cloudConfirmTap() {
@@ -279,10 +279,10 @@ async function cloudConfirmTap() {
   const pass = cloud.pendingNew;
   cloud.pendingNew = '';
   closeModal();
-  cloud.syncing = true; cloud.progress = '🔒 Making your key...'; cloudRender();
+  cloud.syncing = true; cloud.progress = 'Making your key...'; cloudRender();
   try { await cloudCreateMeta(pass); } catch (err) {
     cloud.key = null; cloud.syncing = false; cloud.progress = '';
-    toast('⚠️ ' + err.message); cloudRender();
+    toast(err.message); cloudRender();
     return;
   }
   cloud.syncing = false;
@@ -301,7 +301,7 @@ async function cloudSync() {
   cloud.syncing = true;
   let up = 0, down = 0, gone = 0;
   try {
-    cloud.progress = '☁️ Looking at Google Drive...'; cloudRender();
+    cloud.progress = 'Looking at Google Drive...'; cloudRender();
     const files = await driveList();
     const remote = {};
     for (const f of files) if (/^(book|page)-/.test(f.name)) remote[f.name] = f;
@@ -340,7 +340,7 @@ async function cloudSync() {
     let done = 0;
     for (const job of jobs) {
       done++;
-      cloud.progress = `☁️ Syncing ${done} of ${jobs.length}...`; cloudRender();
+      cloud.progress = `Syncing ${done} of ${jobs.length}...`; cloudRender();
       if (job.act === 'up') {
         const rec = job.L.rec;
         const body = await cloudLock(await cloudPack(rec), job.name);
@@ -364,11 +364,11 @@ async function cloudSync() {
     setCloudTombs(left);
     localStorage.setItem(CLOUD_LAST_KEY, String(Date.now()));
     cloud.progress = '';
-    if (up || down || gone) toast(`☁️ Synced: ${up} up, ${down} down${gone ? `, ${gone} removed` : ''}.`);
+    if (up || down || gone) toast(`Synced: ${up} up, ${down} down${gone ? `, ${gone} removed` : ''}.`);
   } catch (err) {
     console.warn('Cloud sync failed', err);
     cloud.progress = '';
-    toast('⚠️ ' + (err.name === 'OperationError' ? 'A Drive file couldn\'t be unlocked. Was a different passphrase used?' : err.message));
+    toast((err.name === 'OperationError' ? 'A Drive file couldn\'t be unlocked. Was a different passphrase used?' : err.message));
   }
   cloud.syncing = false;
   if (down) await refreshLibrary(); else cloudRender();
@@ -404,7 +404,7 @@ function cloudPanelHtml() {
         <li>Under <b>Data access</b>, add the scope <b>.../auth/drive.appdata</b>.</li>
         <li>Under <b>Clients</b>, create a client of type <b>Web application</b>. Add <b>https://ekoleader.github.io</b> under <b>Authorised JavaScript origins</b>. Leave redirect URIs empty.</li>
         <li>The Client ID from "AIDM-First-Quest" is already built into the game, so there's nothing to paste. (Tap <b>Change Client ID</b> only if you make a new one.)</li>
-        <li>Pick a passphrase, type it below and tap <b>☁️ Sync now</b>. On every other iPad, just type the same passphrase.</li>
+        <li>Pick a passphrase, type it below and tap <b>Sync now</b>. On every other iPad, just type the same passphrase.</li>
       </ol>
     </details>`;
   let body;
@@ -413,25 +413,25 @@ function cloudPanelHtml() {
       <p>Keep your book photos, maps and Claude's notes in your own Google Drive, locked with a passphrase, so another iPad can play without photographing the pages again.</p>
       ${steps}
       <label>Google Client ID<input type="text" id="cloud-client" placeholder="1234-abc.apps.googleusercontent.com" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-      <div class="button-row"><button class="big small-big" data-action="cloud-save-client">💾 Save Client ID</button>
-        ${localStorage.getItem(CLOUD_CLIENT_KEY) ? '<button class="big small-big" data-action="cloud-default-client">↩ Use the built-in one</button>' : ''}
+      <div class="button-row"><button class="big small-big" data-action="cloud-save-client">${gicon('seal')} Save Client ID</button>
+        ${localStorage.getItem(CLOUD_CLIENT_KEY) ? `<button class="big small-big" data-action="cloud-default-client">${gicon('undo')} Use the built-in one</button>` : ''}
         <button class="big small-big" data-action="cloud-cancel-client">Cancel</button></div>`;
   } else {
-    const state = cloud.progress ? esc(cloud.progress)
-      : cloudReady() ? `🔓 Unlocked and signed in. Changes sync on their own. Last sync: ${cloudAgo(cloudLastSync())}.`
-      : cloud.key ? `🔓 Unlocked. Google sign-in has run out, tap Sync to carry on. Last sync: ${cloudAgo(cloudLastSync())}.`
-      : `🔒 Locked. Last sync on this iPad: ${cloudAgo(cloudLastSync())}.`;
+    const state = cloud.progress ? `${gicon('cloud')}<span>${esc(cloud.progress)}</span>`
+      : cloudReady() ? `${gicon('unlock')}<span>Unlocked and signed in. Changes sync on their own. Last sync: ${cloudAgo(cloudLastSync())}.</span>`
+      : cloud.key ? `${gicon('unlock')}<span>Unlocked. Google sign-in has run out, tap Sync to carry on. Last sync: ${cloudAgo(cloudLastSync())}.</span>`
+      : `${gicon('lock')}<span>Locked. Last sync on this iPad: ${cloudAgo(cloudLastSync())}.</span>`;
     body = `
-      <p class="small">${state}</p>
+      <p class="small cloud-state">${state}</p>
       ${cloud.key ? '' : '<label>Passphrase<input type="password" id="cloud-pass" autocomplete="off" placeholder="8 characters or more"></label>'}
       <div class="button-row">
-        <button class="big small-big primary" data-action="cloud-sync" ${cloud.syncing ? 'disabled' : ''}>☁️ Sync now</button>
-        ${cloud.key ? `<button class="big small-big" data-action="cloud-lock" ${cloud.syncing ? 'disabled' : ''}>🔒 Lock</button>` : ''}
+        <button class="big small-big primary" data-action="cloud-sync" ${cloud.syncing ? 'disabled' : ''}>${gicon('cloud')} Sync now</button>
+        ${cloud.key ? `<button class="big small-big" data-action="cloud-lock" ${cloud.syncing ? 'disabled' : ''}>${gicon('lock')} Lock</button>` : ''}
         <button class="big small-big" data-action="cloud-forget" ${cloud.syncing ? 'disabled' : ''}>Change Client ID</button>
       </div>
       ${steps}`;
   }
-  return `<div class="book-panel parchment" id="cloud-panel"><div class="adv-title">☁️ Google Drive sync</div>${body}</div>`;
+  return `<div class="book-panel parchment" id="cloud-panel"><div class="adv-title">${gicon('cloud','h-icon')} Google Drive sync</div>${body}</div>`;
 }
 
 document.addEventListener('click', event => {
@@ -457,7 +457,7 @@ document.addEventListener('click', event => {
     case 'cloud-lock':
       try { if (cloud.token && window.google && google.accounts?.oauth2?.revoke) google.accounts.oauth2.revoke(cloud.token, () => {}); } catch (e) { /* fine */ }
       cloud.key = null; cloud.token = null;
-      toast('🔒 Locked. The passphrase is needed again to sync.');
+      toast('Locked. The passphrase is needed again to sync.');
       cloudRender();
       break;
     case 'cloud-forget': cloud.editing = true; cloudRender(); break;

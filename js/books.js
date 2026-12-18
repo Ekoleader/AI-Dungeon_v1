@@ -184,7 +184,7 @@ function pickPhotos(bookId, kind) {
     let order = pagesOf(bookId).reduce((m, p) => Math.max(m, p.order), 0);
     let added = 0, failed = 0;
     for (const file of files) {
-      toast(`📷 Saving picture ${added + failed + 1} of ${files.length}...`);
+      toast(`Saving picture ${added + failed + 1} of ${files.length}...`);
       try {
         const image = await shrinkImage(file, 1568, 0.85);
         const thumb = await shrinkImage(file, 260, 0.7);
@@ -198,7 +198,7 @@ function pickPhotos(bookId, kind) {
     }
     const book = bookById(bookId);
     if (book && book.chapters) { book.chapters = null; await dbPutBook(book); } // new pages: re-plan the chapters
-    toast(failed ? `Added ${added} pictures. ${failed} couldn't be read (the iPad may be out of space).` : `✅ Added ${added} ${PAGE_KINDS[kind].name.toLowerCase()}${added === 1 ? '' : 's'}.`);
+    toast(failed ? `Added ${added} pictures. ${failed} couldn't be read (the iPad may be out of space).` : `Added ${added} ${PAGE_KINDS[kind].name.toLowerCase()}${added === 1 ? '' : 's'}.`);
     await refreshLibrary();
   });
   input.click();
@@ -280,7 +280,7 @@ async function planChapters(book) {
 
 async function readBook(bookId) {
   if (reading) return;
-  if (!aiEnabled()) { toast('Add your Claude API key in ⚙️ Settings first.'); return; }
+  if (!aiEnabled()) { toast('Add your Claude API key in Settings first.'); return; }
   const todo = unreadPages(bookId);
   reading = { bookId, done: 0, total: todo.length + 1, stop: false, failed: 0 };
   keepScreenAwake();
@@ -290,7 +290,7 @@ async function readBook(bookId) {
     try { await readPage(page); } catch (err) {
       console.warn('Could not read a page', err);
       reading.failed++;
-      if (/api key|authentication|401|403/i.test(err.message || '')) { toast('❌ Claude couldn\'t be reached: check the API key in ⚙️ Settings.'); reading.stop = true; }
+      if (/api key|authentication|401|403/i.test(err.message || '')) { toast('Claude couldn\'t be reached: check the API key in Settings.'); reading.stop = true; }
     }
     reading.done++;
     render();
@@ -306,14 +306,14 @@ async function readBook(bookId) {
   reading = null;
   await refreshLibrary();
   if (stopped) return;
-  toast(failed ? `Claude read most of the book, but ${failed} step${failed === 1 ? '' : 's'} failed. Tap 📖 Read the book again to retry.` : '✅ Claude has read the book. It\'s ready to play!');
+  toast(failed ? `Claude read most of the book, but ${failed} step${failed === 1 ? '' : 's'} failed. Tap Read the book again to retry.` : 'Claude has read the book. It\'s ready to play!');
 }
 
 // ---- The library screen (📚 My books) ----------------------------------------------
 
 function renderLibrary() {
   if (!lib) {
-    app.innerHTML = '<section class="hall"><div class="setup-intro parchment"><h2>📚 My books</h2><p>Opening the bookshelf...</p></div></section>';
+    app.innerHTML = `<section class="hall"><div class="setup-intro parchment"><h2>${gicon('tome','h-icon')} My books</h2><p>Opening the bookshelf...</p></div></section>`;
     refreshLibrary();
     return;
   }
@@ -322,26 +322,26 @@ function renderLibrary() {
   app.innerHTML = `
     <section class="hall books">
       <div class="setup-intro parchment">
-        <h2>📚 My D&amp;D books</h2>
-        <p>Play the adventures from books you own. Add photos of the story pages, monster sheets and maps, let Claude read them once, then pick the book when you choose an adventure. <b>Your photos stay on this iPad</b>, unless you switch on ☁️ Google Drive sync below, which locks them with your passphrase first.</p>
-        ${ai ? '' : '<p class="book-warn">🔮 Book adventures need the AI Dungeon Master. Add your Claude API key in ⚙️ Settings and switch it on. The written offline story can\'t run them, because the story lives in your book.</p>'}
-        ${libError ? `<p class="book-warn">⚠️ ${esc(libError)}</p>` : ''}
+        <h2>${gicon('tome','h-icon')} My D&amp;D books</h2>
+        <p>Play the adventures from books you own. Add photos of the story pages, monster sheets and maps, let Claude read them once, then pick the book when you choose an adventure. <b>Your photos stay on this iPad</b>, unless you switch on Google Drive sync below, which locks them with your passphrase first.</p>
+        ${ai ? '' : `<p class="book-warn">${gicon('crystal')}<span>Book adventures need the AI Dungeon Master. Add your Claude API key in Settings and switch it on. The written offline story can't run them, because the story lives in your book.</span></p>`}
+        ${libError ? `<p class="book-warn">${gicon('warn')}<span>${esc(libError)}</span></p>` : ''}
         <div class="button-row">
-          <button class="big" data-action="home">◀ Back to the menu</button>
-          ${presetsLeft.map(p => `<button class="big" data-action="book-new" data-value="${p.key}">${p.icon} Add ${esc(p.title)}</button>`).join('')}
-          <button class="big" data-action="book-new" data-value="other">➕ Another book</button>
+          <button class="big" data-action="home">${gicon('back')} Back to the menu</button>
+          ${presetsLeft.map(p => `<button class="big" data-action="book-new" data-value="${p.key}">${bookGlyph({ preset: p.key })} Add ${esc(p.title)}</button>`).join('')}
+          <button class="big" data-action="book-new" data-value="other">${gicon('add')} Another book</button>
         </div>
         <details class="refresher"><summary>How do I add my book?</summary>
           <ol class="book-steps">
             <li>Tap a book button above to put it on the shelf.</li>
-            <li>Tap <b>📜 Add story pages</b>, then <b>Take Photo</b> (or <b>Photo Library</b> to choose several at once). Lay the book flat, in good light, one page per photo.</li>
-            <li>Do the same with <b>👹 Add monster sheets</b> and <b>🗺️ Add maps</b>.</li>
-            <li>Tap <b>📖 Read the book</b>. Claude reads each page once and writes notes (about 2 cents a page on your API account). Keep the app open until it finishes.</li>
-            <li>Tap <b>▶ Play</b>, or choose the book from the adventure list after gathering your party.</li>
+            <li>Tap <b>Add story pages</b>, then <b>Take Photo</b> (or <b>Photo Library</b> to choose several at once). Lay the book flat, in good light, one page per photo.</li>
+            <li>Do the same with <b>Add monster sheets</b> and <b>Add maps</b>.</li>
+            <li>Tap <b>Read the book</b>. Claude reads each page once and writes notes (about 2 cents a page on your API account). Keep the app open until it finishes.</li>
+            <li>Tap <b>Play</b>, or choose the book from the adventure list after gathering your party.</li>
           </ol>
         </details>
       </div>
-      ${lib.books.length ? lib.books.map(bookPanel).join('') : '<div class="parchment empty-hall"><p>No books yet. Tap a book button above to start, or sync them from ☁️ Google Drive below.</p></div>'}
+      ${lib.books.length ? lib.books.map(bookPanel).join('') : '<div class="parchment empty-hall"><p>No books yet. Tap a book button above to start, or sync them from Google Drive below.</p></div>'}
       ${typeof cloudPanelHtml === 'function' ? cloudPanelHtml() : ''}
     </section>`;
 }
@@ -353,35 +353,35 @@ function bookPanel(book) {
   const busyHere = reading && reading.bookId === book.id;
   const counts = Object.keys(PAGE_KINDS).map(k => {
     const n = pages.filter(p => p.kind === k).length;
-    return n ? `${PAGE_KINDS[k].icon} ${n}` : '';
-  }).filter(Boolean).join(' · ');
+    return n ? `<span class="kind-count">${pageGlyph(k, 'sm')}${n}</span>` : '';
+  }).filter(Boolean).join(' ');
   let status;
-  if (busyHere) status = `📖 Claude is reading... ${reading.done} of ${reading.total}. Keep the app open.`;
+  if (busyHere) status = `Claude is reading... ${reading.done} of ${reading.total}. Keep the app open.`;
   else if (!pages.length) status = 'No pages yet. Add some photos!';
   else if (unread) status = `${unread} new page${unread === 1 ? '' : 's'} to read.`;
-  else if (!ready) status = 'Pages read. Tap 📖 Read the book to plan the chapters.';
-  else status = `✅ Ready to play: ${book.chapters.length} part${book.chapters.length === 1 ? '' : 's'}.`;
+  else if (!ready) status = 'Pages read. Tap Read the book to plan the chapters.';
+  else status = `Ready to play: ${book.chapters.length} part${book.chapters.length === 1 ? '' : 's'}.`;
   return `
     <div class="book-panel parchment">
       <div class="book-head">
-        <span class="adv-icon">${book.icon}</span>
+        <span class="adv-icon">${bookGlyph(book, 'lg')}</span>
         <div class="book-title-wrap"><div class="adv-title">${esc(book.title)}</div><small>${counts || 'Empty'} · ${esc(status)}</small></div>
       </div>
       ${busyHere ? `<div class="read-bar"><div style="width:${Math.round(100 * reading.done / reading.total)}%"></div></div>` : ''}
       <div class="button-row">
-        ${Object.keys(PAGE_KINDS).map(k => `<button class="big small-big" data-action="book-add" data-id="${book.id}" data-value="${k}" ${busyHere ? 'disabled' : ''}>${PAGE_KINDS[k].icon} ${PAGE_KINDS[k].add}</button>`).join('')}
+        ${Object.keys(PAGE_KINDS).map(k => `<button class="big small-big" data-action="book-add" data-id="${book.id}" data-value="${k}" ${busyHere ? 'disabled' : ''}>${pageGlyph(k)} ${PAGE_KINDS[k].add}</button>`).join('')}
       </div>
       <div class="button-row">
-        ${busyHere ? '<button class="big small-big" data-action="book-stop">⏹ Stop reading</button>'
-          : `<button class="big small-big ${ready ? '' : 'primary'}" data-action="book-read" data-id="${book.id}" ${pages.length && (unread || !ready) && !reading ? '' : 'disabled'}>📖 Read the book</button>`}
-        <button class="big small-big ${ready ? 'primary' : ''}" data-action="book-pick" data-id="${book.id}" ${ready ? '' : 'disabled'}>▶ Play</button>
-        <button class="icon-btn" data-action="book-delete" data-id="${book.id}" aria-label="Delete this book from the iPad" ${busyHere ? 'disabled' : ''}>🗑️</button>
+        ${busyHere ? `<button class="big small-big" data-action="book-stop">${gicon('stop')} Stop reading</button>`
+          : `<button class="big small-big ${ready ? '' : 'primary'}" data-action="book-read" data-id="${book.id}" ${pages.length && (unread || !ready) && !reading ? '' : 'disabled'}>${gicon('tomeOpen')} Read the book</button>`}
+        <button class="big small-big ${ready ? 'primary' : ''}" data-action="book-pick" data-id="${book.id}" ${ready ? '' : 'disabled'}>${gicon('sword')} Play</button>
+        <button class="icon-btn" data-action="book-delete" data-id="${book.id}" aria-label="Delete this book from the iPad" ${busyHere ? 'disabled' : ''}>${gicon('coffin')}</button>
       </div>
       ${pages.length ? `<div class="page-grid">${pages.map((p, i) => `
         <button class="page-thumb ${p.notes ? 'read' : ''}" data-action="book-page" data-id="${p.id}" data-book="${book.id}" aria-label="Photo ${i + 1}">
           <img src="${thumbUrl(p)}" alt="">
-          <span class="page-kind">${PAGE_KINDS[p.kind].icon}</span>
-          <span class="page-num">${i + 1}${p.notes ? ' ✓' : ''}</span>
+          <span class="page-kind">${pageGlyph(p.kind, 'sm')}</span>
+          <span class="page-num">${i + 1}${p.notes ? gicon('check', 'xs') : ''}</span>
         </button>`).join('')}</div>` : ''}
     </div>`;
 }
@@ -393,14 +393,14 @@ function openPageViewer(bookId, pageId) {
   if (!p) return;
   const big = URL.createObjectURL(p.image);
   openModal(`
-    <h3>${PAGE_KINDS[p.kind].icon} Photo ${i + 1}${p.label ? ': ' + esc(p.label) : ''}</h3>
+    <h3>${pageGlyph(p.kind, 'h-icon')} Photo ${i + 1}${p.label ? ': ' + esc(p.label) : ''}</h3>
     <img class="page-big" src="${big}" alt="Photo ${i + 1}">
     <div class="pick-label">What is this page?</div>
-    <div class="segmented">${Object.keys(PAGE_KINDS).map(k => `<button class="seg ${p.kind === k ? 'on' : ''}" data-action="page-kind" data-id="${p.id}" data-book="${bookId}" data-value="${k}">${PAGE_KINDS[k].icon} ${PAGE_KINDS[k].name}</button>`).join('')}</div>
+    <div class="segmented">${Object.keys(PAGE_KINDS).map(k => `<button class="seg ${p.kind === k ? 'on' : ''}" data-action="page-kind" data-id="${p.id}" data-book="${bookId}" data-value="${k}">${pageGlyph(k)} ${PAGE_KINDS[k].name}</button>`).join('')}</div>
     <div class="button-row">
-      <button class="big small-big" data-action="page-move" data-id="${p.id}" data-book="${bookId}" data-value="-1" ${i === 0 ? 'disabled' : ''}>◀ Earlier</button>
-      <button class="big small-big" data-action="page-move" data-id="${p.id}" data-book="${bookId}" data-value="1" ${i === pages.length - 1 ? 'disabled' : ''}>Later ▶</button>
-      <button class="big small-big danger" data-action="page-delete" data-id="${p.id}" data-book="${bookId}">🗑️ Remove photo</button>
+      <button class="big small-big" data-action="page-move" data-id="${p.id}" data-book="${bookId}" data-value="-1" ${i === 0 ? 'disabled' : ''}>${gicon('back')} Earlier</button>
+      <button class="big small-big" data-action="page-move" data-id="${p.id}" data-book="${bookId}" data-value="1" ${i === pages.length - 1 ? 'disabled' : ''}>Later ${gicon('forward')}</button>
+      <button class="big small-big danger" data-action="page-delete" data-id="${p.id}" data-book="${bookId}">${gicon('coffin')} Remove photo</button>
     </div>
     ${p.notes ? `<details class="refresher"><summary>What Claude noted (Dungeon Master secrets!)</summary><div class="page-notes">${paragraphs(p.notes)}</div></details>` : '<p class="small">Claude hasn\'t read this page yet.</p>'}`);
 }
@@ -416,7 +416,7 @@ async function newBook(presetKey) {
   askToKeepStorage();
   try {
     await dbPutBook({ id: newId('bk'), preset: preset ? preset.key : null, title, icon, createdAt: Date.now(), chapters: null });
-  } catch (err) { toast('⚠️ ' + (err.message || 'Couldn\'t save the book.')); }
+  } catch (err) { toast(err.message || 'Couldn\'t save the book.'); }
   await refreshLibrary();
 }
 
@@ -437,10 +437,10 @@ function bookCardsHtml() {
   const cards = lib.books.map(book => {
     const ready = bookReady(book);
     const disabled = !ready || !ai;
-    const note = !ready ? 'Not ready yet: open 📚 My books to add and read the pages.' : !ai ? 'Needs the AI Dungeon Master: add your API key in ⚙️ Settings.' : (book.summary || '');
+    const note = !ready ? 'Not ready yet: open My books to add and read the pages.' : !ai ? 'Needs the AI Dungeon Master: add your API key in Settings.' : (book.summary || '');
     return `
       <button class="adventure-card parchment book-card" data-action="book-pick" data-id="${book.id}" ${disabled ? 'disabled' : ''}>
-        <span class="adv-top"><span class="adv-icon">${book.icon}</span><span class="adv-style">From your book · AI DM only</span></span>
+        <span class="adv-top"><span class="adv-icon">${bookGlyph(book, 'lg')}</span><span class="adv-style">From your book · AI DM only</span></span>
         <span class="adv-title">${esc(book.title)}</span>
         <span class="adv-tagline">${esc(note)}</span>
         ${ready ? `<span class="adv-boss">${book.chapters.length} part${book.chapters.length === 1 ? '' : 's'} to play</span>` : ''}
@@ -448,25 +448,25 @@ function bookCardsHtml() {
   }).join('');
   return `
     <div class="setup-intro parchment book-shelf-intro">
-      <h2>📚 From your own books</h2>
+      <h2>${gicon('tome','h-icon')} From your own books</h2>
       <p>${lib.books.length ? 'Adventures from books you own, run by the AI Dungeon Master.' : 'Own Dragon of Icespire Peak or Dragons of Stormwreck Isle? Add the pages and play them here.'}</p>
-      <div class="button-row"><button class="big" data-action="books">📚 My books</button></div>
+      <div class="button-row"><button class="big" data-action="books">${gicon('tome')} My books</button></div>
     </div>
     ${cards ? `<div class="adventure-grid">${cards}</div>` : ''}`;
 }
 
 function openChapterPicker(bookId) {
   const book = bookById(bookId);
-  if (!bookReady(book)) { toast('That book isn\'t ready yet. Open 📚 My books to read it.'); return; }
-  if (!aiEnabled()) { toast('Book adventures need the AI Dungeon Master: add your API key in ⚙️ Settings.'); return; }
+  if (!bookReady(book)) { toast('That book isn\'t ready yet. Open My books to read it.'); return; }
+  if (!aiEnabled()) { toast('Book adventures need the AI Dungeon Master: add your API key in Settings.'); return; }
   if (!game.party.length) {
-    openModal(`<h3>${book.icon} ${esc(book.title)}</h3><p>First, gather your party! Make your heroes, then choose this book from the adventure list.</p>
-      <div class="button-row"><button class="big primary" data-action="new-party">✨ Gather a party</button></div>`);
+    openModal(`<h3>${bookGlyph(book, 'h-icon')} ${esc(book.title)}</h3><p>First, gather your party! Make your heroes, then choose this book from the adventure list.</p>
+      <div class="button-row"><button class="big primary" data-action="new-party">${gicon('star')} Gather a party</button></div>`);
     return;
   }
   const next = bookProgress()[bookId] || 0;
   openModal(`
-    <h3>${book.icon} ${esc(book.title)}</h3>
+    <h3>${bookGlyph(book, 'h-icon')} ${esc(book.title)}</h3>
     ${book.summary ? `<p>${esc(book.summary)}</p>` : ''}
     <div class="pick-label">Where do we start?</div>
     <div class="chapter-list">${book.chapters.map((c, i) => `
@@ -886,7 +886,7 @@ document.addEventListener('click', event => {
     case 'book-delete': {
       const book = bookById(id);
       if (book && confirm(`Delete "${book.title}" and all its photos and notes from this iPad?`)) {
-        dbDeleteBook(id).then(refreshLibrary).catch(err => toast('⚠️ ' + err.message));
+        dbDeleteBook(id).then(refreshLibrary).catch(err => toast(err.message));
       }
       break;
     }
