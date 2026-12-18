@@ -9,25 +9,31 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="First Quest">
-  <meta name="theme-color" content="#141a2e">
+  <meta name="theme-color" content="#08080a">
   <title>First Quest</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=EB+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IM+Fell+English+SC&family=Cinzel:wght@600;800&family=EB+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
   <!-- The ?v= numbers make the iPad load fresh files after each update.
        Change APP_VERSION here and in js/app.js when you publish a change. -->
-  <link rel="stylesheet" href="css/style.css?v=2026-12-07a">
+  <link rel="stylesheet" href="css/style.css?v=2026-12-18a">
 </head>
 <body>
   <header class="topbar">
-    <button class="brand" data-action="home" aria-label="Main menu">🐉 <span>First Quest</span></button>
-    <nav>
-      <button class="top-btn" id="voice-btn" data-action="toggle-voice" aria-label="Narrator voice on or off">🔊</button>
-      <button class="top-btn" data-action="pip-open">🦉 <span>Ask Pip</span></button>
-      <button class="top-btn" data-action="badges">🏅 <span>Badges</span> <b id="badge-count"></b></button>
-      <button class="top-btn" data-action="settings" aria-label="Settings">⚙️</button>
-    </nav>
+    <button class="brand" data-action="home" aria-label="Main menu">First Quest</button>
+    <!-- Map view / Story view: only shown in a game that has a map or a monster to show -->
+    <div class="view-toggle" id="view-toggle" role="group" aria-label="What the screen shows" hidden>
+      <button data-action="stage-view" data-value="map" aria-pressed="true">Map view</button>
+      <button data-action="stage-view" data-value="story" aria-pressed="false">Story view</button>
+    </div>
+    <div class="menu-wrap">
+      <button class="menu-btn" id="menu-btn" data-action="menu" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <span>Menu</span> <b id="badge-count"></b>
+      </button>
+      <div class="menu" id="menu" role="menu" hidden></div>
+    </div>
   </header>
 
   <main id="app"></main>
@@ -42,15 +48,17 @@
   <div id="toasts" aria-live="polite"></div>
 
   <!-- Order matters: data first, then the pieces that use it, then the app. -->
-  <script src="js/data.js?v=2026-12-07a"></script>
-  <script src="js/adventures.js?v=2026-12-07a"></script>
-  <script src="js/state.js?v=2026-12-07a"></script>
-  <script src="js/roster.js?v=2026-12-07a"></script>
-  <script src="js/portrait.js?v=2026-12-07a"></script>
-  <script src="js/dice.js?v=2026-12-07a"></script>
-  <script src="js/narrator.js?v=2026-12-07a"></script>
-  <script src="js/voice.js?v=2026-12-07a"></script>
-  <script src="js/books.js?v=2026-12-07a"></script>
-  <script src="js/app.js?v=2026-12-07a"></script>
+  <script src="js/data.js?v=2026-12-18a"></script>
+  <script src="js/adventures.js?v=2026-12-18a"></script>
+  <script src="js/state.js?v=2026-12-18a"></script>
+  <script src="js/roster.js?v=2026-12-18a"></script>
+  <script src="js/portrait.js?v=2026-12-18a"></script>
+  <script src="js/dice.js?v=2026-12-18a"></script>
+  <script src="js/narrator.js?v=2026-12-18a"></script>
+  <script src="js/voice.js?v=2026-12-18a"></script>
+  <script src="js/books.js?v=2026-12-18a"></script>
+  <script src="js/sheet.js?v=2026-12-18a"></script>
+  <script src="js/map.js?v=2026-12-18a"></script>
+  <script src="js/app.js?v=2026-12-18a"></script>
 </body>
 </html>

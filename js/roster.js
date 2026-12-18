@@ -115,7 +115,7 @@ function saveRoster(list) { writeJson(ROSTER_KEY, list); }
 function rosterHero(id) { return loadRoster().find(r => r.id === id) || null; }
 
 // The fields a player chooses (as opposed to earned ones like XP).
-const HERO_FIELDS = ['player', 'name', 'pronouns', 'race', 'cls', 'sigil', 'color', 'look', 'backstory', 'motivation', 'desire', 'portrait'];
+const HERO_FIELDS = ['player', 'name', 'pronouns', 'race', 'cls', 'sigil', 'color', 'look', 'backstory', 'motivation', 'desire', 'portrait', 'voice'];
 
 // The "Who is your hero?" section. These help players act in character, and
 // the AI Dungeon Master uses them when it describes the heroes.
@@ -132,6 +132,7 @@ function newRosterHero(draft) {
   const r = { id: newId('r'), xp: 0, level: 1, adventures: 0, deeds: [], created: Date.now(), updated: Date.now() };
   HERO_FIELDS.forEach(f => { r[f] = draft[f]; });
   r.portrait = { ...(draft.portrait || {}) };
+  r.voice = { ...(draft.voice || {}) };
   return r;
 }
 
@@ -152,6 +153,7 @@ function seatFromRoster(r) {
   const seat = { rosterId: r.id };
   HERO_FIELDS.forEach(f => { seat[f] = r[f] ?? ''; });
   seat.portrait = { ...(r.portrait || {}) };
+  seat.voice = { ...(r.voice || {}) };
   return seat;
 }
 

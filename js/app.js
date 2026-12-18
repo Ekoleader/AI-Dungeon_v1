@@ -8,7 +8,7 @@
 
 // Shown on the title screen so you can tell the iPad has the latest update.
 // Keep it the same as the ?v= numbers in index.html.
-const APP_VERSION = '2026-12-07a';
+const APP_VERSION = '2026-12-18a';
 
 let game = loadGame() || newState();
 let showTitle = true;   // always open on the title screen; "Continue" resumes
@@ -95,6 +95,7 @@ function activeHeroId() {
 
 function render() {
   applyTextSize();
+  hasVisual = false;
   if (view === 'heroes') renderHall();
   else if (view === 'books') renderLibrary();
   else if (showTitle) renderTitle();
@@ -105,16 +106,61 @@ function render() {
   else renderTitle();
   const badgeCount = Object.keys(game.badges).length;
   document.getElementById('badge-count').textContent = badgeCount ? badgeCount : '';
+  const inGame = !showTitle && !view && game.screen === 'game';
+  document.body.classList.toggle('in-game', inGame);
+  const toggle = document.getElementById('view-toggle');
+  toggle.hidden = !(inGame && hasVisual);
+  toggle.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.value === stageView())));
+  if (inGame) setupMap();
   updateVoiceButton();
 }
 
+// The voice switch lives in the Menu: refresh it if the Menu is open.
 function updateVoiceButton() {
-  const btn = document.getElementById('voice-btn');
-  if (!voice.supported) { btn.hidden = true; return; }
-  const on = loadSettings().voiceOn;
-  btn.textContent = on ? '🔊' : '🔇';
-  btn.classList.toggle('muted', !on);
+  if (!document.getElementById('menu').hidden) document.getElementById('menu').innerHTML = menuItems();
 }
+
+// ---- The Menu (top right) ---------------------------------------------------------
+
+function menuItems() {
+  const inGame = !showTitle && !view && game.screen === 'game';
+  const s = loadSettings();
+  const n = Object.keys(game.badges).length;
+  const items = [];
+  if (!showTitle || view) items.push(['home', '🏠 Main menu']);
+  if (inGame && game.phase !== 'end') items.push(['pause', '⏸ Pause adventure']);
+  items.push(['pip-open', '🦉 Ask Pip the owl']);
+  items.push(['badges', `🏅 Badges${n ? ` (${n})` : ''}`]);
+  if (voice.supported) items.push(['toggle-voice', s.voiceOn ? '🔊 Narrator voice: on' : '🔇 Narrator voice: off']);
+  if (inGame) items.push(['toggle-pip', s.showPip ? '🦉 Hide Pip\'s tips' : '🦉 Show Pip\'s tips']);
+  items.push(['settings', '⚙️ Settings']);
+  return items.map(([action, label]) => `<button role="menuitem" data-action="${action}">${label}</button>`).join('');
+}
+
+function openMenu() {
+  const menu = document.getElementById('menu');
+  menu.innerHTML = menuItems();
+  menu.hidden = false;
+  document.getElementById('menu-btn').setAttribute('aria-expanded', 'true');
+}
+
+function closeMenu() {
+  const menu = document.getElementById('menu');
+  if (menu.hidden) return;
+  menu.hidden = true;
+  document.getElementById('menu-btn').setAttribute('aria-expanded', 'false');
+}
+
+document.addEventListener('click', event => {
+  if (!event.target.closest('#menu-btn')) closeMenu();
+}, true);
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') closeMenu();
+});
+
+// Map view (picture above the story) or Story view (just the story).
+let hasVisual = false; // does the current game screen have a map or picture to show?
+function stageView() { return loadSettings().stageView === 'story' ? 'story' : 'map'; }
 
 function applyTextSize() {
   const size = loadSettings().textSize;
@@ -137,28 +183,45 @@ function timeAgo(when) {
 function renderTitle() {
   const canContinue = ['setup', 'pick', 'game'].includes(game.screen);
   const shelf = loadShelf();
-  const heroes = loadRoster().length;
+  const roster = loadRoster().sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  if (lib === null && !libLoading) refreshLibrary(); // count the books for the Books panel
+  const books = lib ? lib.books : [];
+  const bookPages = books.reduce((n, b) => n + pagesOf(b.id).length, 0);
+  const bookMaps = books.reduce((n, b) => n + pagesOf(b.id).filter(p => p.kind === 'map').length, 0);
   app.innerHTML = `
-    <section class="title-screen">
-      <div class="title-card parchment">
-        <div class="title-dragon" aria-hidden="true">🐉</div>
+    <section class="home">
+      <div class="home-hero">
+        <div class="arch" aria-hidden="true"></div>
+        <svg class="lantern" width="64" height="64" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M32 6c-6 8-6 14 0 20 6-6 6-12 0-20z" fill="currentColor" fill-opacity=".25"/><rect x="22" y="28" width="20" height="26" rx="3"/><path d="M18 28h28M18 54h28"/></svg>
         <h1>First Quest</h1>
-        <p class="tagline">Dungeons &amp; Dragons adventures for 3 or 4 brand-new heroes,<br>played together around one screen. ${ADVENTURES.length} quests to choose from!</p>
+        <p class="tagline">Dungeons &amp; Dragons for brand-new heroes, played together around one screen. ${ADVENTURES.length} quests to choose from, or play your own books.</p>
         <div class="title-buttons">
-          ${canContinue ? `<button class="big primary" data-action="continue">▶ Continue the adventure</button>` : ''}
-          <button class="big ${canContinue ? '' : 'primary'}" data-action="new-party">✨ Gather a new party</button>
-          <button class="big" data-action="hall">🏰 Hall of Heroes${heroes ? ` <small>(${heroes})</small>` : ''}</button>
-          <button class="big" data-action="books">📚 My D&amp;D books</button>
+          ${canContinue ? `<button class="big primary" data-action="continue">Continue the adventure</button>` : ''}
+          <button class="big ${canContinue ? '' : 'primary'}" data-action="new-party">Gather a new party</button>
         </div>
-        ${shelf.length ? `<div class="shelf">
-          <div class="pick-label">⏸ Paused adventures</div>
+        <p class="title-note">${aiEnabled() ? '<span class="dot-on"></span> AI Dungeon Master is on.' : 'Playing with the written story. Add an API key in Menu › Settings for an AI Dungeon Master.'}</p>
+      </div>
+      <div class="home-side">
+        ${shelf.length ? `<section class="home-panel">
+          <h2>Paused adventures</h2>
           ${shelf.map(p => `<div class="shelf-item">
             <div class="shelf-text"><b>${esc(p.adventure)}</b>${p.scene ? ` · ${esc(p.scene)}` : ''}<small>${esc(listNames(p.party || []))} · paused ${esc(timeAgo(p.savedAt))}</small></div>
-            <button class="big primary small-big" data-action="resume" data-id="${esc(p.id)}">▶ Resume</button>
+            <button class="big small-big" data-action="resume" data-id="${esc(p.id)}">Resume</button>
             <button class="icon-btn" data-action="drop-paused" data-id="${esc(p.id)}" aria-label="Delete this paused adventure">🗑️</button>
           </div>`).join('')}
-        </div>` : ''}
-        <p class="title-note">${aiEnabled() ? '🔮 AI Dungeon Master is on.' : '📜 Playing with the written story. Add an API key in ⚙️ Settings for an AI Dungeon Master.'}</p>
+        </section>` : ''}
+        <section class="home-panel">
+          <div class="panel-head"><h2>Hall of Heroes</h2><button class="big small-big" data-action="hall">Open${roster.length ? ` (${roster.length})` : ''}</button></div>
+          ${roster.length ? `<div class="home-heroes">${roster.slice(0, 4).map(r => `
+            <button class="home-hero-btn" data-action="roster-sheet" data-id="${esc(r.id)}" style="--hero:${r.color}">${portraitSVG(r, 72)}<b>${esc(r.name)}</b><small>Level ${r.level || 1}</small></button>`).join('')}
+            ${roster.length > 4 ? `<button class="home-more" data-action="hall">+${roster.length - 4} more</button>` : ''}</div>`
+          : '<p class="small">Heroes you make are saved here, ready for the next adventure.</p>'}
+        </section>
+        <section class="home-panel">
+          <div class="panel-head"><h2>My D&amp;D books</h2><button class="big small-big" data-action="books">Open</button></div>
+          <p>${books.length ? `${books.length} ${books.length === 1 ? 'book' : 'books'} on this iPad · ${bookPages} pages${bookMaps ? ` · ${bookMaps} ${bookMaps === 1 ? 'map' : 'maps'}` : ''}` : 'Play the adventures from books you own.'}</p>
+          <p class="small">Your book photos stay on this iPad only.</p>
+        </section>
         <p class="version-note">Version ${APP_VERSION}</p>
       </div>
     </section>`;
@@ -464,29 +527,62 @@ function rebuildPartyFromRoster() {
 
 // ---- The game screen ---------------------------------------------------------
 
-function heroCard(hero) {
+// A hero on the party rail. Tap to open the full character sheet.
+function heroPill(hero) {
   const active = activeHeroId() === hero.id;
   const pct = Math.max(0, Math.round((hero.hp / hero.maxHp) * 100));
-  const powers = (hero.powers || []).map(p => {
-    const power = POWERS[p.id];
-    if (p.used) return `<span class="power used">${power.name} used</span>`;
-    if (power.kind === 'heal') return `<button class="power" data-action="power" data-hero="${hero.id}" data-power="${p.id}">${power.icon} ${power.name}</button>`;
-    return `<span class="power ready" title="${esc(power.blurb)}">${power.icon} ${power.name} ready</span>`;
-  }).join('');
+  const ready = (hero.powers || []).some(p => !p.used && POWERS[p.id].kind === 'heal');
+  const hp = hero.down ? 'Knocked out' : `HP ${hero.hp}/${hero.maxHp}`;
   return `
-  <div class="hero-card ${active ? 'active' : ''} ${hero.down ? 'down' : ''}" style="--hero:${hero.color}">
-    ${active ? '<div class="spot-label">🌟 Your turn</div>' : ''}
-    <div class="hero-top">
-      <button class="portrait-btn" data-action="hero-sheet" data-hero="${hero.id}" aria-label="Open ${esc(hero.name)}'s character sheet">${portraitSVG(hero, 52)}<span class="lvl">${hero.level || 1}</span></button>
-      <div class="hero-id">
-        <div class="hero-name">${hero.sigil} ${esc(hero.name)}</div>
-        <div class="hero-sub">Lv ${hero.level || 1} ${RACES[hero.race].name} ${CLASSES[hero.cls].name} · ${esc(hero.player)}</div>
-      </div>
-    </div>
-    <div class="hp-bar" aria-label="Hit points"><div style="width:${pct}%"></div><span>${hero.down ? 'Knocked out' : `HP ${hero.hp} / ${hero.maxHp}`}</span></div>
-    <div class="mini-stats">${Object.keys(ABILITIES).map(k => `<span><b>${ABILITIES[k].short}</b>${signed(mod(hero.scores[k]))}</span>`).join('')}</div>
-    ${powers ? `<div class="powers">${powers}</div>` : ''}
-  </div>`;
+  <button class="hero-pill ${active ? 'active' : ''} ${hero.down ? 'down' : ''}" data-action="hero-sheet" data-hero="${hero.id}" style="--hero:${hero.color}" aria-label="${esc(hero.name)}, ${hp}${active ? ', your turn' : ''}. Open character sheet">
+    <span class="pill-portrait">${portraitSVG(hero, active ? 60 : 50)}<span class="lvl">${hero.level || 1}</span></span>
+    <span class="pill-text">
+      <b>${esc(hero.name)}</b>
+      <small>${CLASSES[hero.cls].name} · ${esc(hero.player)}</small>
+      <span class="pill-hp"><span style="width:${pct}%"></span></span>
+      <small>${hp}${ready ? ' · ✨' : ''}</small>
+      ${active ? '<em>Your turn</em>' : ''}
+    </span>
+  </button>`;
+}
+
+// Pip's tip, at the top of the action panel (hidden with "Hide Pip's tips").
+// While dice are rolling it folds up to one line, so the Roll button stays in view.
+function pipCard(topic, text) {
+  if (!loadSettings().showPip || !text) return '';
+  const calm = ['intro', 'choose', 'result', 'book-act', 'book-wait', null, undefined].includes(game.phase);
+  const body = `<p>${esc(text)}</p><button class="chip" data-action="pip-open">✍️ Ask Pip anything</button>`;
+  if (!calm) return `<details class="pip-card compact"><summary><span class="owl">🦉</span> <b>Pip's tip</b>${topic ? ` · <span class="pip-topic">${esc(topic)}</span>` : ''}</summary>${body}</details>`;
+  return `
+    <div class="pip-card">
+      <div class="pip-head"><span class="owl">🦉</span><div><b>Pip's tip</b>${topic ? ` · <span class="pip-topic">${esc(topic)}</span>` : ''}</div>
+        <button class="pip-x" data-action="toggle-pip" aria-label="Hide Pip's tips">✕</button></div>
+      ${body}
+    </div>`;
+}
+
+// The play screen: party on the left, the map (or picture) and story in the
+// middle, Pip and the things to tap on the right. `act` and `title` are HTML.
+function gameFrame({ act, title, visual, actions, pip }) {
+  hasVisual = Boolean(visual);
+  const showVisual = hasVisual && stageView() === 'map';
+  return `
+    <section class="game ${showVisual ? 'map-view' : 'story-view'} ${game.phase === 'end' ? 'wide-dock' : ''}">
+      <aside class="party-rail" aria-label="The party">${game.party.map(heroPill).join('')}
+        ${game.inspiration ? `<div class="inspiration-pill">✨ Party Inspiration: ${game.inspiration}</div>` : ''}
+      </aside>
+      <section class="stage-col">
+        ${showVisual ? visual : ''}
+        <section class="story-panel">
+          <div class="scene-banner"><div class="scene-label"><span class="act">${act}</span><span class="scene-name">${title}</span></div></div>
+          <div class="log" id="log">${game.log.map(logEntry).join('')}</div>
+        </section>
+      </section>
+      <aside class="dock" aria-label="What to do">
+        ${pip || ''}
+        <div class="actions" id="actions">${actions}</div>
+      </aside>
+    </section>`;
 }
 
 function currentActTitle() {
@@ -526,36 +622,17 @@ function logEntry(e, i) {
 
 function renderGame() {
   const s = scene();
-  const tip = s.tip;
-  const showPip = loadSettings().showPip;
   const oldLog = document.getElementById('log');
   const keepScroll = oldLog ? oldLog.scrollTop : 0;
   if (!oldLog) logSeen = -1; // coming back from the menu: find the latest narration again
-  app.innerHTML = `
-    <section class="game ${showPip ? '' : 'no-pip'}">
-      <aside class="party-panel">${game.party.map(heroCard).join('')}
-        ${game.inspiration ? `<div class="inspiration-pill">✨ Party Inspiration: ${game.inspiration}</div>` : ''}
-      </aside>
-      <section class="stage parchment">
-        <div class="scene-banner"><div class="scene-label"><span class="act">${esc(currentActTitle())}</span><span class="scene-name">${esc(s.title)}</span></div>
-          <div class="banner-buttons">${game.phase === 'end' ? '' : '<button class="pip-toggle" data-action="pause">⏸ Pause</button>'}<button class="pip-toggle" data-action="toggle-pip" aria-pressed="${showPip}">${showPip ? '🦉 Hide Pip' : '🦉 Show Pip'}</button></div></div>
-        <div class="log" id="log">${game.log.map(logEntry).join('')}</div>
-        <div class="actions" id="actions">${renderActions()}</div>
-      </section>
-      ${showPip ? `<aside class="pip-panel">
-        <div class="pip-card">
-          <div class="pip-head"><span class="owl big">🦉</span><div><b>Pip's tip</b><div class="pip-topic">${esc(tip.title)}</div></div></div>
-          <p>${esc(tip.text)}</p>
-        </div>
-        <div class="pip-ask">
-          <div class="pip-ask-label">Ask Pip</div>
-          <button class="chip" data-action="pip-quick" data-q="How do ability checks work?">How do checks work?</button>
-          <button class="chip" data-action="pip-quick" data-q="What is advantage?">What's advantage?</button>
-          <button class="chip" data-action="pip-quick" data-q="Can you give us a strategy hint for this scene?">Strategy hint</button>
-          <button class="chip strong" data-action="pip-open">✍️ Ask anything</button>
-        </div>
-      </aside>` : ''}
-    </section>`;
+  const mini = MONSTERS[s.monster];
+  app.innerHTML = gameFrame({
+    act: esc(currentActTitle()),
+    title: esc(s.title),
+    visual: mini && mini.art ? miniVisualHtml(mini) : '',
+    actions: renderActions(),
+    pip: pipCard(s.tip?.title, s.tip?.text),
+  });
   scrollLog(keepScroll);
 }
 
@@ -817,45 +894,6 @@ function xpBar(r) {
   return `<span class="xp-bar"><span style="width:${pct}%"></span><i>${xp} / ${to} XP</i></span>`;
 }
 
-// The character sheet. `inGame` is the live hero during an adventure (for HP).
-function openHeroSheet(record, inGame) {
-  const r = record || inGame;
-  const level = r.level || 1;
-  const hero = inGame || buildHero(r, 0);
-  const perks = perksFor(r.cls, level);
-  const next = level < MAX_LEVEL ? (LEVEL_PERKS[r.cls] || {})[level + 1] : null;
-  const trained = CLASSES[r.cls].skills.map(k => `${SKILLS[k].name} ${signed(skillBonus(hero, k).total)}`).join(', ');
-  const deeds = (record?.deeds || []);
-  openModal(`
-    <div class="sheet" style="--hero:${r.color}">
-      <div class="sheet-head">
-        ${portraitSVG(r, 120)}
-        <div>
-          <h3>${r.sigil} ${esc(r.name)}</h3>
-          <div class="hall-sub">Level ${level} ${RACES[r.race].name} ${CLASSES[r.cls].name} · ${esc(r.pronouns || 'they/them')} · played by ${esc(r.player)}</div>
-          ${record ? xpBar(record) : ''}
-          <div class="hall-sub">HP ${inGame ? `${hero.hp} / ` : ''}${hero.maxHp} · Proficiency +${profBonus(level)}</div>
-        </div>
-      </div>
-      <div class="stat-row">${Object.keys(ABILITIES).map(k => `<span class="stat"><b>${ABILITIES[k].short}</b>${hero.scores[k]}<i>${signed(mod(hero.scores[k]))}</i></span>`).join('')}</div>
-      <p><b>Trained skills:</b> ${trained}</p>
-      <div class="pick-label">Abilities</div>
-      <ul class="ability-list">
-        ${perks.list.map(p => `<li><b>${esc(p.name)}</b> <small>(level ${p.level})</small>: ${esc(p.blurb)}</li>`).join('') || '<li>Abilities unlock as this hero levels up.</li>'}
-        ${next ? `<li class="locked">🔒 <b>${esc(perkName(next))}</b> <small>(at level ${level + 1})</small>: ${esc(perkBlurb(next))}</li>` : ''}
-      </ul>
-      ${r.look ? `<div class="pick-label">Looks</div><p>${esc(r.look)}</p>` : ''}
-      <div class="pick-label">Who they are</div>
-      ${CHARACTER_FIELDS.some(f => r[f.key]) ? CHARACTER_FIELDS.filter(f => r[f.key]).map(f => `<p><b>${f.label}:</b> ${esc(r[f.key])}</p>`).join('') : '<p class="small">Nothing written yet. Add a backstory, motivation and desire, and the AI Dungeon Master will weave them into the story.</p>'}
-      ${record ? `<div class="pick-label">Deeds</div>
-      ${deeds.length ? `<ul class="deeds">${deeds.map(d => `<li><b>${esc(d.adventure)}</b> <small>${new Date(d.when).toLocaleDateString()} · ${esc(d.outcome)} · +${d.xp} XP</small>${d.highlights?.length ? `<ul>${d.highlights.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ul>` : '<p class="small">No adventures finished yet.</p>'}
-      <div class="button-row">
-        <button class="big primary" data-action="edit-hero" data-id="${esc(record.id)}">✏️ Edit looks &amp; story</button>
-        ${game.screen === 'game' ? '' : `<button class="big danger" data-action="delete-hero" data-id="${esc(record.id)}">🗑️ Retire hero</button>`}
-      </div>` : ''}
-    </div>`);
-}
-
 function openHeroEditor(id) {
   const r = rosterHero(id);
   if (!r) return;
@@ -1004,6 +1042,7 @@ function introSay(skip) {
   if (!skip && text) {
     addLog({ kind: 'player', speaker: hero.name, text, sigil: hero.sigil, color: hero.color });
     award('roleplay');
+    speakAs(hero, text);
   }
   game.introIndex++;
   if (game.introIndex >= game.party.length) { nextScene(); return; }
@@ -1317,7 +1356,8 @@ function openPipModal() {
 
 // ---- Modals: settings, badges --------------------------------------------------------
 
-function openModal(html) {
+function openModal(html, size) {
+  document.querySelector('#modal .modal-card').classList.toggle('wide', size === 'wide');
   document.getElementById('modal-body').innerHTML = html;
   document.getElementById('modal').classList.remove('hidden');
 }
@@ -1443,7 +1483,19 @@ document.addEventListener('click', event => {
   const action = el.dataset.action;
   const value = el.dataset.value;
 
+  if (el.closest('#menu')) closeMenu();
+
   switch (action) {
+    case 'menu': {
+      const menu = document.getElementById('menu');
+      if (menu.hidden) openMenu(); else closeMenu();
+      break;
+    }
+    case 'stage-view': {
+      const s = loadSettings(); s.stageView = value; saveSettings(s);
+      render();
+      break;
+    }
     case 'continue':
       showTitle = false;
       if (game.screen === 'game') {

@@ -84,7 +84,7 @@ Out of the box the game uses its own written story, so it works with no setup. T
 
 ### Hearing the narrator
 
-The iPad reads the Dungeon Master's story and Pip's answers aloud using its built-in voices, which are free and need no key. Tap 🔊 in the top bar to mute or unmute, or tap 🔊 next to any line of the story to hear it again. Under ⚙️ **Settings → Narrator voice** you can pick a voice and a speed.
+The iPad reads the Dungeon Master's story and Pip's answers aloud using its built-in voices, which are free and need no key. Open the **Menu** (top right) to turn the narrator voice on or off, or tap 🔊 next to any line of the story to hear it again. Under ⚙️ **Settings → Narrator voice** you can pick a voice and a speed.
 
 If you hear nothing: turn the iPad's volume up, make sure Silent mode is off (swipe down to Control Center), and tap anywhere in the game once, since Safari only allows sound after a tap. For richer voices, go to the iPad's **Settings → Accessibility → Spoken Content → Voices → English** and download an "Enhanced" or "Premium" voice. It will then show up in the game's voice list.
 
@@ -100,7 +100,7 @@ Claude is handed each scene's written text as "key facts" and asked to retell it
 
 | File | What it does | Good first experiment |
 |---|---|---|
-| `index.html` | The skeleton of the page: the top bar, the empty `<main>` the game draws into, and the script tags. | Change the `<title>`. |
+| `index.html` | The skeleton of the page: the top bar (name, Map/Story view, Menu), the empty `<main>` the game draws into, and the script tags. | Change the `<title>`. |
 | `css/style.css` | All the looks. Colours are variables at the very top (`--burgundy`, `--gold`...). | Change `--burgundy` to a blue and watch the whole game re-theme. |
 | `js/data.js` | The **content**: races, classes, skills, the Everlight story, badges and Pip's answers. No logic, just words and numbers. | Add a new choice to a scene, or a new race. |
 | `js/adventures.js` | The other five adventures, the monster list and the boss settings the picker shows. | Change a boss's weakness by moving `weakDc` onto a different move. |
@@ -121,3 +121,13 @@ To keep a first session smooth, a few D&D rules are simplified: a natural 20 alw
 
 - Sound effects for dice and a background music toggle.
 - A "DM mode" that shows one player the DCs and secrets, so someone can learn to run the game.
+
+## The play screen (Crypt lantern look)
+
+- **Party** on the left. Tap a hero to open their full character sheet: hit points with − and + buttons, armour, abilities, saving throws, every skill, weapons, spells with tappable spell-slot gems, powers, features, equipment, and the hero's own voice (one of the iPad's voices, deep/normal/high). The voice is used when that hero speaks a line in the story. Custom ElevenLabs voices are planned for later (`speakAs` in `js/voice.js` is where they plug in).
+- **Map or picture** above the story. In your own book adventures the Dungeon Master puts the right map on the table; it starts hidden under fog. Tap **Uncover** and rub the map with a finger to reveal the parts the party has explored (**Cover** puts fog back). The fog is saved with the adventure. In the built-in adventures this space shows the monster mini to put on the table.
+- **Map view / Story view** at the top switches between the map and a full-height story.
+- **Actions** on the right: Pip's tip, choices, dice and the Roll button.
+- **Menu** (top right): main menu, pause, Ask Pip, badges, narrator voice, Pip's tips on/off, settings.
+
+Files: `js/sheet.js` (character sheet, starting kit, spells), `js/map.js` (map and fog of war).
