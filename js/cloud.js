@@ -14,6 +14,11 @@
 // If you forget the passphrase, the Drive copy can't be unlocked by anyone.
 // Your photos on each iPad are still fine.
 
+// The Client ID of the "AIDM-First-Quest" Google Cloud project. It's public by design
+// (it only works from https://ekoleader.github.io), so it's fine in the code. A
+// different one pasted in the ☁️ panel is kept in localStorage and wins.
+// NEVER put a client SECRET here.
+const CLOUD_DEFAULT_CLIENT = '971241868250-4ddeb1d0ov46auj8i6aeih2ouq7qfj37.apps.googleusercontent.com';
 const CLOUD_CLIENT_KEY = 'firstQuest.cloud.clientId';
 const CLOUD_TOMBS_KEY = 'firstQuest.cloud.deleted';    // things deleted here, not yet told to Drive
 const CLOUD_LAST_KEY = 'firstQuest.cloud.lastSync';
@@ -37,7 +42,7 @@ const cloud = {
   timer: null,
 };
 
-function cloudClientId() { return (localStorage.getItem(CLOUD_CLIENT_KEY) || '').trim(); }
+function cloudClientId() { return (localStorage.getItem(CLOUD_CLIENT_KEY) || '').trim() || CLOUD_DEFAULT_CLIENT; }
 function cloudSignedIn() { return !!cloud.token && Date.now() < cloud.tokenUntil - 60000; }
 function cloudReady() { return cloudSignedIn() && !!cloud.key; }
 function cloudLastSync() { return Number(localStorage.getItem(CLOUD_LAST_KEY)) || 0; }
@@ -398,17 +403,19 @@ function cloudPanelHtml() {
         <li>Open <b>Google Auth Platform</b> (or "OAuth consent screen"). Choose <b>External</b>, fill in the app name and your email. Under <b>Audience</b>, add your own Gmail address as a <b>test user</b>.</li>
         <li>Under <b>Data access</b>, add the scope <b>.../auth/drive.appdata</b>.</li>
         <li>Under <b>Clients</b>, create a client of type <b>Web application</b>. Add <b>https://ekoleader.github.io</b> under <b>Authorised JavaScript origins</b>. Leave redirect URIs empty.</li>
-        <li>Copy the <b>Client ID</b> (it ends in .apps.googleusercontent.com) and paste it below. It isn't a secret.</li>
-        <li>Pick a passphrase, type it below and tap <b>☁️ Sync now</b>. On every other iPad, paste the same Client ID and type the same passphrase.</li>
+        <li>The Client ID from "AIDM-First-Quest" is already built into the game, so there's nothing to paste. (Tap <b>Change Client ID</b> only if you make a new one.)</li>
+        <li>Pick a passphrase, type it below and tap <b>☁️ Sync now</b>. On every other iPad, just type the same passphrase.</li>
       </ol>
     </details>`;
   let body;
-  if (!id) {
+  if (!id || cloud.editing) {
     body = `
       <p>Keep your book photos, maps and Claude's notes in your own Google Drive, locked with a passphrase, so another iPad can play without photographing the pages again.</p>
       ${steps}
       <label>Google Client ID<input type="text" id="cloud-client" placeholder="1234-abc.apps.googleusercontent.com" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-      <div class="button-row"><button class="big small-big" data-action="cloud-save-client">💾 Save Client ID</button></div>`;
+      <div class="button-row"><button class="big small-big" data-action="cloud-save-client">💾 Save Client ID</button>
+        ${localStorage.getItem(CLOUD_CLIENT_KEY) ? '<button class="big small-big" data-action="cloud-default-client">↩ Use the built-in one</button>' : ''}
+        <button class="big small-big" data-action="cloud-cancel-client">Cancel</button></div>`;
   } else {
     const state = cloud.progress ? esc(cloud.progress)
       : cloudReady() ? `🔓 Unlocked and signed in. Changes sync on their own. Last sync: ${cloudAgo(cloudLastSync())}.`
@@ -435,10 +442,16 @@ document.addEventListener('click', event => {
       const v = (document.getElementById('cloud-client')?.value || '').trim();
       if (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(v)) { toast('That doesn\'t look like a Client ID. It ends in .apps.googleusercontent.com'); break; }
       localStorage.setItem(CLOUD_CLIENT_KEY, v);
-      cloud.tokenClient = null;
+      cloud.key = null; cloud.token = null; cloud.tokenClient = null; cloud.editing = false;
       cloudRender();
       break;
     }
+    case 'cloud-default-client':
+      localStorage.removeItem(CLOUD_CLIENT_KEY);
+      cloud.key = null; cloud.token = null; cloud.tokenClient = null; cloud.editing = false;
+      cloudRender();
+      break;
+    case 'cloud-cancel-client': cloud.editing = false; cloudRender(); break;
     case 'cloud-sync': cloudSyncTap(); break;
     case 'cloud-confirm': cloudConfirmTap(); break;
     case 'cloud-lock':
@@ -447,12 +460,6 @@ document.addEventListener('click', event => {
       toast('🔒 Locked. The passphrase is needed again to sync.');
       cloudRender();
       break;
-    case 'cloud-forget':
-      if (confirm('Remove the Google Client ID from this iPad? Your photos here and the Drive copy are not touched.')) {
-        localStorage.removeItem(CLOUD_CLIENT_KEY);
-        cloud.key = null; cloud.token = null; cloud.tokenClient = null;
-        cloudRender();
-      }
-      break;
+    case 'cloud-forget': cloud.editing = true; cloudRender(); break;
   }
 });
