@@ -286,8 +286,8 @@ function heroSheetHtml(record, inGame) {
       ${record ? `<div class="sheet-label">Deeds</div>
       ${deeds.length ? `<ul class="deeds">${deeds.map(d => `<li><b>${esc(d.adventure)}</b> <small>${new Date(d.when).toLocaleDateString()} · ${esc(d.outcome)} · +${d.xp} XP</small>${d.highlights?.length ? `<ul>${d.highlights.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ul>` : '<p class="small">No adventures finished yet.</p>'}
       <div class="button-row">
-        <button class="big primary" data-action="edit-hero" data-id="${esc(record.id)}">✏️ Edit looks &amp; story</button>
-        ${game.screen === 'game' && !showTitle ? '' : `<button class="big danger" data-action="delete-hero" data-id="${esc(record.id)}">🗑️ Retire hero</button>`}
+        <button class="big primary" data-action="edit-hero" data-id="${esc(record.id)}">Edit looks &amp; story</button>
+        ${game.screen === 'game' && !showTitle ? '' : `<button class="big danger" data-action="delete-hero" data-id="${esc(record.id)}">Retire hero</button>`}
       </div>` : ''}
     </div>
   </div>`;
