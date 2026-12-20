@@ -8,7 +8,7 @@
 
 // Shown on the title screen so you can tell the iPad has the latest update.
 // Keep it the same as the ?v= numbers in index.html.
-const APP_VERSION = '2026-12-20a';
+const APP_VERSION = '2026-12-20b';
 
 let game = loadGame() || newState();
 let showTitle = true;   // always open on the title screen; "Continue" resumes
@@ -1471,6 +1471,8 @@ function storeSettingsFromForm() {
     s.elevenOn = document.getElementById('eleven-on').checked;
     s.elevenDm = document.getElementById('eleven-dm').value;
     s.elevenPip = document.getElementById('eleven-pip').value;
+    s.elevenMonsters = {};
+    document.querySelectorAll('[data-monster-kind]').forEach(el => { if (el.value) s.elevenMonsters[el.dataset.monsterKind] = el.value; });
   }
   saveSettings(s);
   resetClaudeClient();
@@ -1479,20 +1481,43 @@ function storeSettingsFromForm() {
 
 // ---- ElevenLabs voices (Settings) -------------------------------------------------------
 
-function elevenOptions(current) {
-  return ELEVEN_VOICES.map(v => `<option value="${v.id}" ${v.id === current ? 'selected' : ''}>${esc(v.name)} (${esc(v.about)})</option>`).join('');
+// The voice a monster type gets when nothing is picked for it.
+function elevenAutoMonsterVoice(kind, s) {
+  const example = Object.keys(ELEVEN_MONSTER_KIND).find(id => ELEVEN_MONSTER_KIND[id] === kind) || kind;
+  return elevenMonsterVoice(example, { ...s, elevenMonsters: {} });
+}
+
+function voicePick(id, label, options, role, extra = '') {
+  return `
+      <div class="voice-pick">
+        <label for="${id}">${label}</label>
+        <div class="voice-pick-row">
+          <select id="${id}" data-hear-role="${role}" ${extra}>${options}</select>
+          <button class="big small-big" data-action="hear-voice" data-select="${id}" data-role="${role}" aria-label="Hear this voice">🔊 Hear</button>
+        </div>
+      </div>`;
 }
 
 function elevenSettingsHtml(s) {
+  const lib = elevenLibrary();
+  const loaded = lib ? `Loaded ${lib.groups.reduce((n, g) => n + g.voices.length, 0)} of your voices (${lib.groups.map(g => esc(g.title)).join(', ')}) on ${new Date(lib.loadedAt).toLocaleDateString()}.` : 'Only ElevenLabs\' default voices are listed. Tap "Load my voices" to add the voices saved in your account.';
+  const dmAuto = elevenRolePool('dm')[0] || ELEVEN_DEFAULT_DM;
+  const pipAuto = elevenRolePool('pip')[0] || ELEVEN_DEFAULT_PIP;
   return `
-    <div class="setting">
+    <div class="setting" id="eleven-settings">
       <div class="pick-label">Character voices (ElevenLabs)</div>
-      <p class="small">Lifelike voices: one steady voice for the Dungeon Master, one for Pip, a different voice for each hero, and monsters voiced by their type. Needs your own ElevenLabs API key (a key with only the Text to Speech permission is enough). The key is stored only on this iPad and is never put in a backup. Lines you've heard before are kept on this iPad, so they don't cost credits again. With no key, a wrong key or no credits left, the iPad's own voices read instead.</p>
+      <p class="small">Lifelike voices: one steady voice for the Dungeon Master, one for Pip, a different voice for each hero, and monsters voiced by their type. Needs your own ElevenLabs API key. The key is stored only on this iPad and is never put in a backup. Lines you've heard before are kept on this iPad, so they don't cost credits again. With no key, a wrong key or no credits left, the iPad's own voices read instead.</p>
       <label>ElevenLabs API key<input type="password" id="eleven-key" value="${esc(s.elevenKey)}" placeholder="sk_..." autocomplete="off" autocapitalize="off" spellcheck="false"></label>
       <label class="toggle"><input type="checkbox" id="eleven-on" ${s.elevenOn ? 'checked' : ''}> Use ElevenLabs voices</label>
-      <label>Dungeon Master's voice<select id="eleven-dm">${elevenOptions(elevenDmVoice(s))}</select></label>
-      <label>Pip's voice<select id="eleven-pip">${elevenOptions(elevenPipVoice(s))}</select></label>
-      <p class="small">Heroes get a voice automatically: tap a hero to open their sheet and change it. Monsters need no setup.</p>
+      <div class="pick-label">Your voices</div>
+      <p class="small">${loaded} Collections with "AIDM" in the title become their own groups. Put DM, Pip, Heroes or Monsters in a collection's title too and the game uses it for that job automatically. Loading needs the key's <b>Voices: Read</b> permission.</p>
+      <div class="button-row"><button class="big" data-action="eleven-load">📥 Load my voices</button></div>
+      ${voicePick('eleven-dm', 'Dungeon Master\'s voice', elevenVoiceOptions(s.elevenDm, dmAuto), 'dm')}
+      ${voicePick('eleven-pip', 'Pip\'s voice', elevenVoiceOptions(s.elevenPip, pipAuto), 'pip')}
+      <div class="pick-label">Monster voices by type</div>
+      <p class="small">Every monster of a type shares its type's voice. Leave on Automatic and the game picks.</p>
+      ${ELEVEN_MONSTER_KINDS.map(([kind, name, eg]) => voicePick('eleven-monster-' + kind, `${name} <span class="small">(${eg})</span>`, elevenVoiceOptions((s.elevenMonsters || {})[kind] || '', elevenAutoMonsterVoice(kind, s)), 'monster', `data-monster-kind="${kind}"`)).join('')}
+      <p class="small">Heroes each get a different voice automatically: tap a hero to open their sheet and change it.</p>
       <div class="button-row">
         <button class="big primary" data-action="save-settings">Save</button>
         <button class="big" data-action="test-eleven">🔊 Test ElevenLabs</button>
@@ -1501,6 +1526,68 @@ function elevenSettingsHtml(s) {
       <p class="small" id="eleven-status"></p>
     </div>`;
 }
+
+// Redraw just the ElevenLabs part of Settings (after loading voices).
+function redrawElevenSettings() {
+  const box = document.getElementById('eleven-settings');
+  if (box) box.outerHTML = elevenSettingsHtml(loadSettings());
+}
+
+async function loadElevenVoices() {
+  storeSettingsFromForm();
+  const status = document.getElementById('eleven-status');
+  if (!loadSettings().elevenKey) { status.textContent = 'Paste an ElevenLabs API key first.'; return; }
+  status.textContent = 'Fetching your voices from ElevenLabs...';
+  try {
+    const got = await elevenLoadVoices();
+    // A voice left on the old built-in default now follows your DM / Pip collection.
+    const s = loadSettings();
+    if (s.elevenDm === ELEVEN_DEFAULT_DM && elevenRolePool('dm').length) s.elevenDm = '';
+    if (s.elevenPip === ELEVEN_DEFAULT_PIP && elevenRolePool('pip').length) s.elevenPip = '';
+    saveSettings(s);
+    redrawElevenSettings();
+    document.getElementById('eleven-status').textContent = got.voices
+      ? `✅ Loaded ${got.voices} ${got.voices === 1 ? 'voice' : 'voices'}${got.aidm ? ` from ${got.aidm} AIDM ${got.aidm === 1 ? 'collection' : 'collections'}` : ''}. Pick one and tap Hear, then Save.`
+      : '⚠️ No saved voices were found in your ElevenLabs account. Add some to My Voices (or an AIDM collection) and try again.';
+  } catch (err) {
+    status.textContent = '❌ That didn\'t work: ' + (err instanceof ElevenError ? err.message : 'the voices couldn\'t be read') + '.';
+  }
+}
+
+// Play the voice chosen in a picker, before saving.
+async function hearChosenVoice(selectId, role) {
+  const select = document.getElementById(selectId);
+  if (!select) return;
+  const status = document.getElementById('eleven-status');
+  const typed = document.getElementById('eleven-key')?.value.trim();
+  const s = loadSettings();
+  if (!(typed || s.elevenKey)) { if (status) status.textContent = 'Paste an ElevenLabs API key first.'; return; }
+  if (typed && typed !== s.elevenKey) { s.elevenKey = typed; saveSettings(s); elevenReset(); }
+  let id = select.value;
+  if (!id) {
+    if (select.dataset.monsterKind) id = elevenAutoMonsterVoice(select.dataset.monsterKind, s);
+    else if (selectId === 'eleven-dm') id = elevenDmVoice({ ...s, elevenDm: '' });
+    else if (selectId === 'eleven-pip') id = elevenPipVoice({ ...s, elevenPip: '' });
+  }
+  elevenUnlock();
+  if (status) status.textContent = `🔊 ${elevenVoiceName(id)}`;
+  const lines = {
+    dm: 'Hear me, adventurers! Danger stirs, and only you can stop it.',
+    pip: 'Hoo! Roll the twenty-sided die and add your bonus. You can do this!',
+    monster: 'You dare enter my lair? Turn back, or be crushed!',
+    hero: 'I am ready for adventure!',
+  };
+  try {
+    await elevenHear(id, role, lines[role]);
+  } catch (err) {
+    if (status) status.textContent = '❌ Couldn\'t play that voice: ' + (err instanceof ElevenError ? err.message : 'the iPad blocked the sound, tap Hear again') + '.';
+  }
+}
+
+document.addEventListener('change', event => {
+  const el = event.target;
+  if (el.matches?.('#eleven-settings select[data-hear-role]')) hearChosenVoice(el.id, el.dataset.hearRole);
+});
 
 async function testEleven() {
   storeSettingsFromForm();
@@ -1638,6 +1725,8 @@ document.addEventListener('click', event => {
     case 'test-ai': testAI(); break;
     case 'test-eleven': testEleven(); break;
     case 'clear-voices': clearVoiceCache(); break;
+    case 'eleven-load': loadElevenVoices(); break;
+    case 'hear-voice': hearChosenVoice(el.dataset.select, el.dataset.role); break;
     case 'test-voice':
       storeVoiceSettings();
       speak('Hear me, adventurers! Danger stirs, and only you can stop it.', 'dm');

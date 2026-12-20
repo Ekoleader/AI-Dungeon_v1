@@ -706,3 +706,9 @@ button.slot { min-width: 30px; }
 .confirm-delete h3 { display: flex; align-items: center; gap: 8px; }
 .confirm-warn { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; border-radius: 10px; border: 2px solid var(--bad); background: rgba(163, 38, 47, .12); }
 .confirm-thumb { max-height: 220px; width: auto; margin-left: auto; margin-right: auto; }
+
+/* ElevenLabs voice pickers: a list with a Hear button beside it */
+.voice-pick { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.voice-pick-row { display: flex; gap: 8px; align-items: center; }
+.voice-pick-row select { flex: 1; min-width: 0; }
+.voice-pick-row .big { flex: none; }
