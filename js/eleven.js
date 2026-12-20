@@ -167,9 +167,13 @@ async function elevenGet(path) {
   if (!key) throw new ElevenError('key', 'there\'s no ElevenLabs key in Settings');
   let res;
   try {
-    res = await fetch('https://api.elevenlabs.io' + path, { headers: { 'xi-api-key': key, Accept: 'application/json' } });
+    const stop = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = stop ? setTimeout(() => stop.abort(), 20000) : null;
+    try {
+      res = await fetch('https://api.elevenlabs.io' + path, { headers: { 'xi-api-key': key, Accept: 'application/json' }, signal: stop?.signal });
+    } finally { clearTimeout(timer); }
   } catch (e) {
-    throw new ElevenError('network', 'the iPad couldn\'t reach ElevenLabs (check the Wi-Fi)');
+    throw new ElevenError('network', e?.name === 'AbortError' ? 'ElevenLabs took too long to answer' : 'this device couldn\'t reach ElevenLabs (check the internet connection)');
   }
   if (!res.ok) throw await elevenFailure(res, 'read your voices (turn on Voices: Read for the key in ElevenLabs)');
   return res.json();
