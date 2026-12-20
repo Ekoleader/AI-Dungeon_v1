@@ -8,7 +8,7 @@
 
 // Shown on the title screen so you can tell the iPad has the latest update.
 // Keep it the same as the ?v= numbers in index.html.
-const APP_VERSION = '2026-12-20b';
+const APP_VERSION = '2026-12-20c';
 
 let game = loadGame() || newState();
 let showTitle = true;   // always open on the title screen; "Continue" resumes
@@ -1471,6 +1471,7 @@ function storeSettingsFromForm() {
     s.elevenOn = document.getElementById('eleven-on').checked;
     s.elevenDm = document.getElementById('eleven-dm').value;
     s.elevenPip = document.getElementById('eleven-pip').value;
+    s.elevenTownsfolk = document.getElementById('eleven-townsfolk').value;
     s.elevenMonsters = {};
     document.querySelectorAll('[data-monster-kind]').forEach(el => { if (el.value) s.elevenMonsters[el.dataset.monsterKind] = el.value; });
   }
@@ -1485,6 +1486,16 @@ function storeSettingsFromForm() {
 function elevenAutoMonsterVoice(kind, s) {
   const example = Object.keys(ELEVEN_MONSTER_KIND).find(id => ELEVEN_MONSTER_KIND[id] === kind) || kind;
   return elevenMonsterVoice(example, { ...s, elevenMonsters: {} });
+}
+
+function townsfolkOptions(s) {
+  const auto = elevenRolePool('townsfolk')[0];
+  const current = s.elevenTownsfolk || '';
+  // Automatic = your Merchants collection's first voice, or the DM when there's none.
+  let html = auto ? '' : `<option value="" ${current ? '' : 'selected'}>The Dungeon Master reads them</option>`;
+  html += elevenVoiceOptions(current === 'dm' ? 'x' : current, auto);
+  if (auto) html += `<option value="dm" ${current === 'dm' ? 'selected' : ''}>The Dungeon Master reads them</option>`;
+  return html.replace('<option value="x" selected>A voice not loaded on this iPad</option>', '');
 }
 
 function voicePick(id, label, options, role, extra = '') {
@@ -1514,6 +1525,7 @@ function elevenSettingsHtml(s) {
       <div class="button-row"><button class="big" data-action="eleven-load">📥 Load my voices</button></div>
       ${voicePick('eleven-dm', 'Dungeon Master\'s voice', elevenVoiceOptions(s.elevenDm, dmAuto), 'dm')}
       ${voicePick('eleven-pip', 'Pip\'s voice', elevenVoiceOptions(s.elevenPip, pipAuto), 'pip')}
+      ${voicePick('eleven-townsfolk', 'Merchants and townsfolk <span class="small">(words in quotes when no monster is in the scene)</span>', townsfolkOptions(s), 'townsfolk')}
       <div class="pick-label">Monster voices by type</div>
       <p class="small">Every monster of a type shares its type's voice. Leave on Automatic and the game picks.</p>
       ${ELEVEN_MONSTER_KINDS.map(([kind, name, eg]) => voicePick('eleven-monster-' + kind, `${name} <span class="small">(${eg})</span>`, elevenVoiceOptions((s.elevenMonsters || {})[kind] || '', elevenAutoMonsterVoice(kind, s)), 'monster', `data-monster-kind="${kind}"`)).join('')}
@@ -1564,10 +1576,12 @@ async function hearChosenVoice(selectId, role) {
   if (!(typed || s.elevenKey)) { if (status) status.textContent = 'Paste an ElevenLabs API key first.'; return; }
   if (typed && typed !== s.elevenKey) { s.elevenKey = typed; saveSettings(s); elevenReset(); }
   let id = select.value;
+  if (id === 'dm') id = elevenDmVoice(s);
   if (!id) {
     if (select.dataset.monsterKind) id = elevenAutoMonsterVoice(select.dataset.monsterKind, s);
     else if (selectId === 'eleven-dm') id = elevenDmVoice({ ...s, elevenDm: '' });
     else if (selectId === 'eleven-pip') id = elevenPipVoice({ ...s, elevenPip: '' });
+    else if (selectId === 'eleven-townsfolk') id = elevenTownsfolkVoice({ ...s, elevenTownsfolk: '' }) || elevenDmVoice(s);
   }
   elevenUnlock();
   if (status) status.textContent = `🔊 ${elevenVoiceName(id)}`;
@@ -1576,6 +1590,7 @@ async function hearChosenVoice(selectId, role) {
     pip: 'Hoo! Roll the twenty-sided die and add your bonus. You can do this!',
     monster: 'You dare enter my lair? Turn back, or be crushed!',
     hero: 'I am ready for adventure!',
+    townsfolk: 'Welcome, travellers! Finest potions in Brassport, only five gold apiece.',
   };
   try {
     await elevenHear(id, role, lines[role]);

@@ -55,7 +55,7 @@ function markAdventureDone(id) {
 
 function loadSettings() {
   const defaults = { apiKey: '', useAI: false, textSize: 'large', voiceOn: true, showPip: true, voiceName: '', voiceRate: 0.95,
-    elevenKey: '', elevenOn: true, elevenDm: '', elevenPip: '', elevenMonsters: {} };
+    elevenKey: '', elevenOn: true, elevenDm: '', elevenPip: '', elevenTownsfolk: '', elevenMonsters: {} };
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     return raw ? { ...defaults, ...JSON.parse(raw) } : defaults;

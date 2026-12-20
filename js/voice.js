@@ -192,14 +192,19 @@ function speak(text, who = 'dm', options = {}) {
     queueParts([{ text: cleanForSpeech(text), role: 'dm', device: dmDevice }]);
     return;
   }
+  // Words in quotes: the scene's monster speaks them, otherwise a townsfolk voice
+  // (your Merchants collection or the pick in Settings) if there is one.
   const monster = options.monster || null;
-  const pieces = monster ? splitQuotes(String(text)) : [{ text: String(text), quote: false }];
+  const townsfolk = monster ? '' : elevenTownsfolkVoice(settings);
+  const pieces = monster || townsfolk ? splitQuotes(String(text)) : [{ text: String(text), quote: false }];
   const parts = [];
   for (const piece of pieces) {
     const clean = cleanForSpeech(piece.text);
     if (!clean || !/[\p{L}\p{N}]/u.test(clean)) continue;
     if (piece.quote) {
-      parts.push({ text: clean, role: 'monster', elevenVoice: elevenMonsterVoice(monster, settings), device: { name: settings.voiceName, pitch: 0.6, rate } });
+      parts.push(monster
+        ? { text: clean, role: 'monster', elevenVoice: elevenMonsterVoice(monster, settings), device: { name: settings.voiceName, pitch: 0.6, rate } }
+        : { text: clean, role: 'hero', elevenVoice: townsfolk, device: dmDevice });
     } else {
       // Longer pieces mean fewer calls and smoother reading.
       chunkSentences(clean, 450).forEach(c => parts.push({ text: c, role: 'dm', elevenVoice: elevenDmVoice(settings), device: dmDevice }));

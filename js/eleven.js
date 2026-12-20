@@ -100,6 +100,8 @@ const eleven = {
 //   ...Pip / Owl / Mentor...       Pip's voice
 //   ...Hero / Character / Player... the pool heroes get voices from automatically
 //   ...Monster / Villain / Creature / Enemy... the pool monsters get voices from
+//   ...Merchants / Townsfolk / NPCs...  the voice for quoted speech when no monster
+//                                  is in the scene (shopkeepers, guards, villagers)
 // Without AIDM collections, all the account's own (non-default) voices are loaded.
 // Only names, ids and free preview links are kept here; never the key.
 
@@ -108,7 +110,8 @@ const ELEVEN_ROLE_WORDS = {
   dm: /\b(dm|narrat\w*|dungeon ?master|storyteller)\b/i,
   pip: /\b(pip|owl|mentor)\b/i,
   hero: /\b(heroe?s?|characters?|players?|party|pcs?)\b/i,
-  monster: /\b(monsters?|villains?|creatures?|enem(y|ies)|baddies|npcs?)\b/i,
+  monster: /\b(monsters?|villains?|creatures?|enem(y|ies)|baddies)\b/i,
+  townsfolk: /\b(merchants?|shop\w*|townsfolk|towns?people|villagers?|npcs?|innkeepers?)\b/i,
 };
 
 function elevenLibrary() {
@@ -243,6 +246,12 @@ function elevenActive(settings = loadSettings()) {
 function elevenReset() { eleven.down = ''; }
 
 // ---- Who gets which voice ----------------------------------------------------------
+
+// Quoted speech when no monster is in the scene. '' = the DM reads it.
+function elevenTownsfolkVoice(settings = loadSettings()) {
+  if (settings.elevenTownsfolk === 'dm') return '';
+  return settings.elevenTownsfolk || elevenRolePool('townsfolk')[0] || '';
+}
 
 function elevenDmVoice(settings = loadSettings()) { return settings.elevenDm || elevenRolePool('dm')[0] || ELEVEN_DEFAULT_DM; }
 function elevenPipVoice(settings = loadSettings()) { return settings.elevenPip || elevenRolePool('pip')[0] || ELEVEN_DEFAULT_PIP; }
