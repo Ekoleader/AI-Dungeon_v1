@@ -250,7 +250,8 @@ function removeFromShelf(id) { saveShelf(loadShelf().filter(p => p.id !== id)); 
 
 function makeBackup(currentState) {
   const settings = { ...loadSettings() };
-  delete settings.apiKey; // never put the API key in a file that might be shared
+  delete settings.apiKey; // never put API keys in a file that might be shared
+  delete settings.elevenKey;
   return {
     app: 'first-quest',
     kind: 'backup',

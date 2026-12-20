@@ -168,22 +168,34 @@ function spellSummary(hero) {
 // ---- The sheet ------------------------------------------------------------------------
 
 function sheetVoiceSection(r, hero) {
-  if (!voice.supported) return '';
+  const useEleven = elevenConfigured();
+  if (!voice.supported && !useEleven) return '';
   const v = heroVoice(r);
   if (!voice.voices.length) loadVoices();
   const options = voice.voices.map(x => `<option value="${esc(x.name)}" ${x.name === v.name ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
   const target = hero && hero.id && game.party.includes(hero) ? `data-hero="${hero.id}"` : '';
   const roster = r.id && String(r.id).startsWith('r') ? `data-roster="${esc(r.id)}"` : (hero?.rosterId ? `data-roster="${esc(hero.rosterId)}"` : '');
-  return `
-    <div class="sheet-block voice-block">
-      <div class="sheet-label">${esc(r.name)}'s voice</div>
-      <label class="sr-only" for="hero-voice">Voice</label>
+  // ElevenLabs voice: "Automatic" picks one that no one else in the party is using.
+  const auto = elevenAutoHeroVoice(hero && game.party.includes(hero) ? hero : r);
+  const elevenPicker = useEleven ? `
+      <label class="sr-only" for="hero-eleven">ElevenLabs voice</label>
+      <select id="hero-eleven" ${target} ${roster}>
+        <option value="" ${v.eleven ? '' : 'selected'}>Automatic (${esc(elevenVoiceName(auto))})</option>${ELEVEN_VOICES.map(x => `<option value="${x.id}" ${x.id === v.eleven ? 'selected' : ''}>${esc(x.name)} (${esc(x.about)})</option>`).join('')}
+      </select>` : '';
+  const devicePicker = voice.supported ? `
+      ${useEleven ? '<div class="small">iPad voice, used if ElevenLabs can\'t be reached:</div>' : ''}
+      <label class="sr-only" for="hero-voice">iPad voice</label>
       <select id="hero-voice" data-voice-field="name" ${target} ${roster}>
         <option value="" ${v.name ? '' : 'selected'}>Same as the narrator</option>${options}
       </select>
-      <div class="segmented pitch">${['low', 'normal', 'high'].map(p => `<button class="seg ${v.pitch === p ? 'on' : ''}" data-action="hero-pitch" data-value="${p}" ${target} ${roster}>${p === 'low' ? 'Deep' : p === 'high' ? 'High' : 'Normal'}</button>`).join('')}</div>
+      <div class="segmented pitch">${['low', 'normal', 'high'].map(p => `<button class="seg ${v.pitch === p ? 'on' : ''}" data-action="hero-pitch" data-value="${p}" ${target} ${roster}>${p === 'low' ? 'Deep' : p === 'high' ? 'High' : 'Normal'}</button>`).join('')}</div>` : '';
+  return `
+    <div class="sheet-block voice-block">
+      <div class="sheet-label">${esc(r.name)}'s voice</div>
+      ${elevenPicker}
+      ${devicePicker}
       <button class="big small-big" data-action="hero-voice-test" ${target} ${roster}>🔊 Hear ${esc(r.name)}</button>
-      <p class="small">Used when ${esc(r.name)} speaks a line in the story. Custom character voices are coming in a later update.</p>
+      <p class="small">Used when ${esc(r.name)} speaks a line in the story.${useEleven ? '' : ' Add an ElevenLabs key in ⚙️ Settings for lifelike character voices.'}</p>
     </div>`;
 }
 
@@ -329,9 +341,11 @@ function setHeroVoice(el, field, value) {
 
 document.addEventListener('change', event => {
   const el = event.target;
-  if (el.id !== 'hero-voice') return;
-  const who = setHeroVoice(el, 'name', el.value);
-  if (who) speakAs(who, `I am ${who.name}.`);
+  if (el.id !== 'hero-voice' && el.id !== 'hero-eleven') return;
+  const who = setHeroVoice(el, el.id === 'hero-eleven' ? 'eleven' : 'name', el.value);
+  if (!who) return;
+  stopSpeaking();
+  speakAs(who, `I am ${who.name}.`);
 });
 
 document.addEventListener('click', event => {
