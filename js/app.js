@@ -8,7 +8,7 @@
 
 // Shown on the title screen so you can tell the iPad has the latest update.
 // Keep it the same as the ?v= numbers in index.html.
-const APP_VERSION = '2026-12-20d';
+const APP_VERSION = '2026-12-20e';
 
 let game = loadGame() || newState();
 let showTitle = true;   // always open on the title screen; "Continue" resumes
@@ -1523,6 +1523,7 @@ function elevenSettingsHtml(s) {
       <div class="pick-label">Your voices</div>
       <p class="small">${loaded} Collections with "AIDM" in the title become their own groups. Put DM, Pip, Heroes or Monsters in a collection's title too and the game uses it for that job automatically. Loading needs the key's <b>Voices: Read</b> permission.</p>
       <div class="button-row"><button class="big" data-action="eleven-load">📥 Load my voices</button></div>
+      <p class="small" id="eleven-load-status" role="status"></p>
       ${voicePick('eleven-dm', 'Dungeon Master\'s voice', elevenVoiceOptions(s.elevenDm, dmAuto), 'dm')}
       ${voicePick('eleven-pip', 'Pip\'s voice', elevenVoiceOptions(s.elevenPip, pipAuto), 'pip')}
       ${voicePick('eleven-townsfolk', 'Merchants and townsfolk <span class="small">(words in quotes when no monster is in the scene)</span>', townsfolkOptions(s), 'townsfolk')}
@@ -1545,12 +1546,18 @@ function redrawElevenSettings() {
   if (box) box.outerHTML = elevenSettingsHtml(loadSettings());
 }
 
-async function loadElevenVoices() {
-  storeSettingsFromForm();
-  const status = document.getElementById('eleven-status');
-  if (!loadSettings().elevenKey) { status.textContent = 'Paste an ElevenLabs API key first.'; return; }
-  status.textContent = 'Fetching your voices from ElevenLabs...';
+async function loadElevenVoices(button) {
+  // Say what's happening right under the button, and in a toast, so it's never missed.
+  const say = (text, alsoToast) => {
+    const box = document.getElementById('eleven-load-status');
+    if (box) box.textContent = text;
+    if (alsoToast) toast(text);
+  };
+  if (button) { button.disabled = true; button.dataset.label = button.textContent; button.textContent = 'Loading...'; }
   try {
+    storeSettingsFromForm();
+    if (!loadSettings().elevenKey) { say('Paste your ElevenLabs API key above first, then tap Load my voices.', true); return; }
+    say('Fetching your voices from ElevenLabs...');
     const got = await elevenLoadVoices();
     // A voice left on the old built-in default now follows your DM / Pip collection.
     const s = loadSettings();
@@ -1558,11 +1565,15 @@ async function loadElevenVoices() {
     if (s.elevenPip === ELEVEN_DEFAULT_PIP && elevenRolePool('pip').length) s.elevenPip = '';
     saveSettings(s);
     redrawElevenSettings();
-    document.getElementById('eleven-status').textContent = got.voices
-      ? `✅ Loaded ${got.voices} ${got.voices === 1 ? 'voice' : 'voices'}${got.aidm ? ` from ${got.aidm} AIDM ${got.aidm === 1 ? 'collection' : 'collections'}` : ''}. Pick one and tap Hear, then Save.`
-      : '⚠️ No saved voices were found in your ElevenLabs account. Add some to My Voices (or an AIDM collection) and try again.';
+    say(got.voices
+      ? `✅ Loaded ${got.voices} ${got.voices === 1 ? 'voice' : 'voices'}${got.aidm ? ` from ${got.aidm} AIDM ${got.aidm === 1 ? 'collection' : 'collections'}` : ''}. Pick voices below, tap Hear, then Save.`
+      : '⚠️ No saved voices were found in your ElevenLabs account. Add some to My Voices (or an AIDM collection) and try again.', true);
   } catch (err) {
-    status.textContent = '❌ That didn\'t work: ' + (err instanceof ElevenError ? err.message : 'the voices couldn\'t be read') + '.';
+    console.warn('Load my voices failed:', err?.kind || err?.name || 'error');
+    say('❌ Couldn\'t load your voices: ' + (err instanceof ElevenError ? err.message : `something went wrong (${err?.name || 'error'})`) + '.', true);
+  } finally {
+    const b = document.querySelector('[data-action="eleven-load"]');
+    if (b && b.disabled) { b.disabled = false; b.textContent = b.dataset.label || '📥 Load my voices'; }
   }
 }
 
@@ -1573,7 +1584,7 @@ async function hearChosenVoice(selectId, role) {
   const status = document.getElementById('eleven-status');
   const typed = document.getElementById('eleven-key')?.value.trim();
   const s = loadSettings();
-  if (!(typed || s.elevenKey)) { if (status) status.textContent = 'Paste an ElevenLabs API key first.'; return; }
+  if (!(typed || s.elevenKey)) { toast('Paste an ElevenLabs API key first.'); return; }
   if (typed && typed !== s.elevenKey) { s.elevenKey = typed; saveSettings(s); elevenReset(); }
   let id = select.value;
   if (id === 'dm') id = elevenDmVoice(s);
@@ -1595,7 +1606,9 @@ async function hearChosenVoice(selectId, role) {
   try {
     await elevenHear(id, role, lines[role]);
   } catch (err) {
-    if (status) status.textContent = '❌ Couldn\'t play that voice: ' + (err instanceof ElevenError ? err.message : 'the iPad blocked the sound, tap Hear again') + '.';
+    const msg = '❌ Couldn\'t play that voice: ' + (err instanceof ElevenError ? err.message : 'the sound was blocked, tap Hear again') + '.';
+    if (status) status.textContent = msg;
+    toast(msg);
   }
 }
 
@@ -1740,7 +1753,7 @@ document.addEventListener('click', event => {
     case 'test-ai': testAI(); break;
     case 'test-eleven': testEleven(); break;
     case 'clear-voices': clearVoiceCache(); break;
-    case 'eleven-load': loadElevenVoices(); break;
+    case 'eleven-load': loadElevenVoices(el); break;
     case 'hear-voice': hearChosenVoice(el.dataset.select, el.dataset.role); break;
     case 'test-voice':
       storeVoiceSettings();
