@@ -121,9 +121,14 @@ function elevenLibrary() {
 // Every voice group to show in a picker: your collections first, then the defaults.
 function elevenVoiceGroups() {
   const lib = elevenLibrary();
-  const previews = Object.fromEntries((lib?.defaults || []).map(v => [v.id, v.preview]));
+  const loaded = lib?.defaults || [];
+  const previews = Object.fromEntries(loaded.map(v => [v.id, v.preview]));
   const defaults = ELEVEN_VOICES.map(v => ({ ...v, preview: previews[v.id] || '' }));
-  return [...(lib?.groups || []).filter(g => g.voices?.length), { title: 'ElevenLabs defaults', voices: defaults }];
+  // Every other voice ElevenLabs makes itself (newer and older "legacy" ones), once loaded.
+  const more = loaded.filter(v => v.name && !ELEVEN_VOICES.some(d => d.id === v.id));
+  const groups = [...(lib?.groups || []).filter(g => g.voices?.length), { title: 'ElevenLabs defaults', voices: defaults }];
+  if (more.length) groups.push({ title: 'More ElevenLabs voices', voices: more });
+  return groups;
 }
 
 function elevenFindVoice(id) {
@@ -200,9 +205,18 @@ async function elevenLoadVoices() {
     groups.length = 0;
     groups.push({ title: 'My voices', voices: await listElevenVoices('voice_type=non-default') });
   }
+  // All of ElevenLabs' own voices, including older "legacy" ones (Rachel, Adam...).
   let defaults = [];
-  try { defaults = await listElevenVoices('voice_type=default'); } catch (e) { /* previews are a bonus */ }
-  const lib = { loadedAt: Date.now(), groups, defaults: defaults.map(v => ({ id: v.id, preview: v.preview })) };
+  try { defaults = await listElevenVoices('voice_type=default'); } catch (e) { /* a bonus */ }
+  try {
+    const old = await elevenGet('/v1/voices?show_legacy=true');
+    (old.voices || []).filter(v => v && v.voice_id && v.category === 'premade' && !defaults.some(d => d.id === v.voice_id)).forEach(v => defaults.push({
+      id: String(v.voice_id), name: String(v.name || 'Unnamed voice').slice(0, 60), about: voiceAbout(v),
+      preview: typeof v.preview_url === 'string' && /^https:\/\//.test(v.preview_url) ? v.preview_url : '',
+    }));
+  } catch (e) { /* the defaults above are plenty */ }
+  defaults.sort((a, b) => a.name.localeCompare(b.name));
+  const lib = { loadedAt: Date.now(), groups, defaults };
   try { localStorage.setItem(ELEVEN_LIBRARY_KEY, JSON.stringify(lib)); } catch (e) { /* storage full */ }
   return { groups: groups.length, voices: groups.reduce((n, g) => n + g.voices.length, 0), aidm: aidm.length };
 }
