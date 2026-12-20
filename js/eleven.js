@@ -90,8 +90,150 @@ const eleven = {
   memory: new Map(), // clips heard this session, already decoded
 };
 
+// ---- Your own ElevenLabs voices ---------------------------------------------------
+//
+// "Load my voices" in Settings reads the voices saved in the player's ElevenLabs
+// account (needs the key's Voices: Read permission). Collections whose title has
+// "AIDM" in it become their own groups in every voice list. A collection's title
+// can also give it a job:
+//   ...DM / Narrator...            the Dungeon Master's voice (its first voice)
+//   ...Pip / Owl / Mentor...       Pip's voice
+//   ...Hero / Character / Player... the pool heroes get voices from automatically
+//   ...Monster / Villain / Creature / Enemy... the pool monsters get voices from
+//   ...Merchants / Townsfolk / NPCs...  the voice for quoted speech when no monster
+//                                  is in the scene (shopkeepers, guards, villagers)
+// Without AIDM collections, all the account's own (non-default) voices are loaded.
+// Only names, ids and free preview links are kept here; never the key.
+
+const ELEVEN_LIBRARY_KEY = 'firstQuest.elevenVoices.v1';
+const ELEVEN_ROLE_WORDS = {
+  dm: /\b(dm|narrat\w*|dungeon ?master|storyteller)\b/i,
+  pip: /\b(pip|owl|mentor)\b/i,
+  hero: /\b(heroe?s?|characters?|players?|party|pcs?)\b/i,
+  monster: /\b(monsters?|villains?|creatures?|enem(y|ies)|baddies)\b/i,
+  townsfolk: /\b(merchants?|shop\w*|townsfolk|towns?people|villagers?|npcs?|innkeepers?)\b/i,
+};
+
+function elevenLibrary() {
+  try { return JSON.parse(localStorage.getItem(ELEVEN_LIBRARY_KEY)) || null; } catch (e) { return null; }
+}
+
+// Every voice group to show in a picker: your collections first, then the defaults.
+function elevenVoiceGroups() {
+  const lib = elevenLibrary();
+  const loaded = lib?.defaults || [];
+  const previews = Object.fromEntries(loaded.map(v => [v.id, v.preview]));
+  const defaults = ELEVEN_VOICES.map(v => ({ ...v, preview: previews[v.id] || '' }));
+  // Every other voice ElevenLabs makes itself (newer and older "legacy" ones), once loaded.
+  const more = loaded.filter(v => v.name && !ELEVEN_VOICES.some(d => d.id === v.id));
+  const groups = [...(lib?.groups || []).filter(g => g.voices?.length), { title: 'ElevenLabs defaults', voices: defaults }];
+  if (more.length) groups.push({ title: 'More ElevenLabs voices', voices: more });
+  return groups;
+}
+
+function elevenFindVoice(id) {
+  for (const g of elevenVoiceGroups()) {
+    const v = g.voices.find(x => x.id === id);
+    if (v) return v;
+  }
+  return null;
+}
+
 function elevenVoiceName(id) {
-  return ELEVEN_VOICES.find(v => v.id === id)?.name || 'a custom voice';
+  return elevenFindVoice(id)?.name || 'a custom voice';
+}
+
+// Voice ids from the first loaded collection whose title gives it this job.
+function elevenRolePool(role) {
+  const group = (elevenLibrary()?.groups || []).find(g => ELEVEN_ROLE_WORDS[role].test(g.title.replace(/aidm/ig, ' ')) && g.voices?.length);
+  return group ? group.voices.map(v => v.id) : [];
+}
+
+// <option>s for a voice <select>, grouped. `auto` adds an "Automatic (Name)" choice.
+function elevenVoiceOptions(current, auto) {
+  const escape = typeof esc === 'function' ? esc : x => String(x);
+  const known = elevenVoiceGroups().some(g => g.voices.some(v => v.id === current));
+  let html = auto ? `<option value="" ${current ? '' : 'selected'}>Automatic (${escape(elevenVoiceName(auto))})</option>` : '';
+  if (current && !known) html += `<option value="${escape(current)}" selected>A voice not loaded on this iPad</option>`;
+  for (const g of elevenVoiceGroups()) {
+    html += `<optgroup label="${escape(g.title)}">` + g.voices.map(v =>
+      `<option value="${escape(v.id)}" ${v.id === current ? 'selected' : ''}>${escape(v.name)}${v.about ? ` (${escape(v.about)})` : ''}</option>`).join('') + '</optgroup>';
+  }
+  return html;
+}
+
+async function elevenGet(path) {
+  const key = loadSettings().elevenKey;
+  if (!key) throw new ElevenError('key', 'there\'s no ElevenLabs key in Settings');
+  let res;
+  try {
+    res = await fetch('https://api.elevenlabs.io' + path, { headers: { 'xi-api-key': key, Accept: 'application/json' } });
+  } catch (e) {
+    throw new ElevenError('network', 'the iPad couldn\'t reach ElevenLabs (check the Wi-Fi)');
+  }
+  if (!res.ok) throw await elevenFailure(res, 'read your voices (turn on Voices: Read for the key in ElevenLabs)');
+  return res.json();
+}
+
+function voiceAbout(v) {
+  const l = v.labels || {};
+  const bits = [l.gender, l.accent, l.descriptive || l.description, l.age].filter(x => x && typeof x === 'string');
+  return bits.slice(0, 3).join(', ').replace(/_/g, ' ');
+}
+
+async function listElevenVoices(query) {
+  const voices = [];
+  let token = '';
+  for (let page = 0; page < 5; page++) {
+    const data = await elevenGet(`/v2/voices?page_size=100&sort=name&sort_direction=asc&include_total_count=false&${query}${token ? '&next_page_token=' + encodeURIComponent(token) : ''}`);
+    (data.voices || []).forEach(v => v.voice_id && voices.push({ id: String(v.voice_id), name: String(v.name || 'Unnamed voice').slice(0, 60), about: voiceAbout(v), preview: typeof v.preview_url === 'string' && /^https:\/\//.test(v.preview_url) ? v.preview_url : '' }));
+    if (!data.has_more || !data.next_page_token) break;
+    token = data.next_page_token;
+  }
+  return voices;
+}
+
+// Load the account's voices into this iPad. Returns { groups, voices }.
+async function elevenLoadVoices() {
+  const data = await elevenGet('/v1/voices/collections');
+  const aidm = (data.collections || []).filter(c => c && c.collection_id && /aidm/i.test(c.title || ''));
+  const groups = [];
+  for (const c of aidm) {
+    groups.push({ title: String(c.title).slice(0, 60), voices: await listElevenVoices('collection_id=' + encodeURIComponent(c.collection_id)) });
+  }
+  if (!groups.some(g => g.voices.length)) {
+    groups.length = 0;
+    groups.push({ title: 'My voices', voices: await listElevenVoices('voice_type=non-default') });
+  }
+  // All of ElevenLabs' own voices, including older "legacy" ones (Rachel, Adam...).
+  let defaults = [];
+  try { defaults = await listElevenVoices('voice_type=default'); } catch (e) { /* a bonus */ }
+  try {
+    const old = await elevenGet('/v1/voices?show_legacy=true');
+    (old.voices || []).filter(v => v && v.voice_id && v.category === 'premade' && !defaults.some(d => d.id === v.voice_id)).forEach(v => defaults.push({
+      id: String(v.voice_id), name: String(v.name || 'Unnamed voice').slice(0, 60), about: voiceAbout(v),
+      preview: typeof v.preview_url === 'string' && /^https:\/\//.test(v.preview_url) ? v.preview_url : '',
+    }));
+  } catch (e) { /* the defaults above are plenty */ }
+  defaults.sort((a, b) => a.name.localeCompare(b.name));
+  const lib = { loadedAt: Date.now(), groups, defaults };
+  try { localStorage.setItem(ELEVEN_LIBRARY_KEY, JSON.stringify(lib)); } catch (e) { /* storage full */ }
+  return { groups: groups.length, voices: groups.reduce((n, g) => n + g.voices.length, 0), aidm: aidm.length };
+}
+
+// Hear a voice: its free ElevenLabs preview clip when there is one (no credits),
+// otherwise a short line made with it (a few credits, then saved).
+async function elevenHear(voiceId, role, line) {
+  stopSpeaking();
+  const v = elevenFindVoice(voiceId);
+  if (v?.preview) {
+    const audio = new Audio(v.preview);
+    eleven.preview = audio;
+    await audio.play();
+    return;
+  }
+  const clip = await elevenClip(line || 'Hear me, adventurers! Danger stirs, and only you can stop it.', voiceId, role);
+  await elevenPlay(clip);
 }
 
 function hashString(s) {
@@ -119,15 +261,25 @@ function elevenReset() { eleven.down = ''; }
 
 // ---- Who gets which voice ----------------------------------------------------------
 
-function elevenDmVoice(settings = loadSettings()) { return settings.elevenDm || ELEVEN_DEFAULT_DM; }
-function elevenPipVoice(settings = loadSettings()) { return settings.elevenPip || ELEVEN_DEFAULT_PIP; }
+// Quoted speech when no monster is in the scene. '' = the DM reads it.
+function elevenTownsfolkVoice(settings = loadSettings()) {
+  if (settings.elevenTownsfolk === 'dm') return '';
+  return settings.elevenTownsfolk || elevenRolePool('townsfolk')[0] || '';
+}
+
+function elevenDmVoice(settings = loadSettings()) { return settings.elevenDm || elevenRolePool('dm')[0] || ELEVEN_DEFAULT_DM; }
+function elevenPipVoice(settings = loadSettings()) { return settings.elevenPip || elevenRolePool('pip')[0] || ELEVEN_DEFAULT_PIP; }
 
 // A hero's automatic voice. Heroes in the party take the pool in turn by seat,
 // skipping the narrator's and Pip's voices. If a voice someone picked on their
 // sheet would clash, the next free one is used, so nobody else's voice shifts.
 function elevenAutoHeroVoice(hero, settings = loadSettings()) {
   const reserved = new Set([elevenDmVoice(settings), elevenPipVoice(settings)]);
-  const pool = ELEVEN_HERO_POOL.filter(id => !reserved.has(id));
+  // Your Heroes collection first; if the party is bigger, the built-in voices top it up.
+  const mine = elevenRolePool('hero').filter(id => !reserved.has(id));
+  const party0 = (typeof game !== 'undefined' && game && game.party) || [];
+  const extra = ELEVEN_HERO_POOL.filter(id => !reserved.has(id) && !mine.includes(id));
+  const pool = mine.length >= Math.max(party0.length, 1) ? mine : [...mine, ...extra];
   const party = (typeof game !== 'undefined' && game && game.party) || [];
   const seat = party.findIndex(h => h === hero || (hero.id && (h.id === hero.id || h.rosterId === hero.id)));
   if (seat < 0) return pool[hashString(hero.id || hero.name) % pool.length];
@@ -143,9 +295,31 @@ function elevenHeroVoice(hero, settings = loadSettings()) {
   return hero?.voice?.eleven || elevenAutoHeroVoice(hero || {}, settings);
 }
 
+const ELEVEN_MONSTER_KINDS = [
+  ['brute', 'Brutes', 'golems, guardians, zombies, machines'],
+  ['trickster', 'Tricksters', 'goblins, gnomes, pirates, pests'],
+  ['sinister', 'Sinister ones', 'assassins, devils, sirens'],
+  ['dragon', 'Dragons', 'wyrmlings and great dragons'],
+  ['fey', 'Fey and druids', 'forest spirits'],
+];
+
+function elevenMonsterKind(monsterId) {
+  return ELEVEN_MONSTER_KIND[monsterId] || 'other';
+}
+
+// A monster's voice: the one picked for its type in Settings, otherwise one from
+// your Monster collection (each type gets its own), otherwise the built-in pools.
 function elevenMonsterVoice(monsterId, settings = loadSettings()) {
-  const pool = ELEVEN_MONSTER_POOLS[ELEVEN_MONSTER_KIND[monsterId]] || ELEVEN_MONSTER_POOLS.other;
+  const kind = elevenMonsterKind(monsterId);
+  const chosen = (settings.elevenMonsters || {})[kind];
+  if (chosen) return chosen;
   const dm = elevenDmVoice(settings);
+  const mine = elevenRolePool('monster').filter(id => id !== dm);
+  if (mine.length) {
+    const k = ELEVEN_MONSTER_KINDS.findIndex(x => x[0] === kind);
+    return mine[(k >= 0 ? k : hashString(monsterId)) % mine.length];
+  }
+  const pool = ELEVEN_MONSTER_POOLS[kind] || ELEVEN_MONSTER_POOLS.other;
   const choices = pool.filter(id => id !== dm);
   const list = choices.length ? choices : ELEVEN_MONSTER_POOLS.other.filter(id => id !== dm);
   return list[hashString(monsterId) % list.length];
@@ -173,6 +347,7 @@ function elevenUnlock() {
 
 function elevenStop() {
   if (eleven.stopPlaying) eleven.stopPlaying();
+  if (eleven.preview) { try { eleven.preview.pause(); } catch (e) { /* ignore */ } eleven.preview = null; }
 }
 
 function decodeClip(bytes) {
@@ -230,14 +405,14 @@ async function trimClipCache(cache) {
 }
 
 // Turn an ElevenLabs error reply into a plain reason. Never includes the key.
-async function elevenFailure(res) {
+async function elevenFailure(res, wanted = 'make speech (turn on the Text to Speech permission)') {
   let status = '';
   try {
     const body = await res.json();
     status = String(body?.detail?.status || body?.detail?.code || '').toLowerCase();
   } catch (e) { /* no JSON */ }
   if (status.includes('quota') || res.status === 402) return new ElevenError('credits', 'ElevenLabs is out of credits for this month');
-  if (status.includes('permission')) return new ElevenError('key', 'this ElevenLabs key isn\'t allowed to make speech (turn on the Text to Speech permission)');
+  if (status.includes('permission')) return new ElevenError('permission', `this ElevenLabs key isn't allowed to ${wanted}`);
   if (res.status === 401 || res.status === 403) return new ElevenError('key', 'ElevenLabs didn\'t accept the API key');
   if (res.status === 429) return new ElevenError('busy', 'ElevenLabs is busy right now');
   if (status.includes('voice')) return new ElevenError('voice', 'ElevenLabs couldn\'t find that voice');
@@ -292,7 +467,7 @@ function elevenFailed(err) {
   const kind = err?.kind || 'other';
   const reason = err instanceof ElevenError ? err.message : 'ElevenLabs couldn\'t play that line';
   console.warn('ElevenLabs voice fell back to the iPad voice:', kind);
-  if (kind === 'key' || kind === 'credits') {
+  if (kind === 'key' || kind === 'credits' || kind === 'permission') {
     if (eleven.down) return;
     eleven.down = kind;
     if (typeof toast === 'function') toast(`🔊 ${capitalise(reason)}, so the iPad's own voices are reading for now. Check ⚙️ Settings.`);

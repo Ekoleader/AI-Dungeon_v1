@@ -95,6 +95,9 @@ With your own [ElevenLabs](https://elevenlabs.io) API key, the game uses lifelik
 1. In ElevenLabs, make an API key with only the **Text to Speech** permission and a monthly credit limit.
 2. In the game, open ⚙️ **Settings → Character voices (ElevenLabs)**, paste the key, tick **Use ElevenLabs voices**, pick the Dungeon Master's and Pip's voices, and tap **Test ElevenLabs**.
 3. To change a hero's voice, tap the hero to open their sheet and pick one under **their voice**. "Automatic" gives each hero in the party a different voice.
+4. To use your own saved voices, give the key the **Voices: Read** permission too, then tap **Load my voices**. Collections with "AIDM" in the title become their own groups in every voice list. Add DM, Pip, Heroes or Monsters to a collection's title (for example "AIDM Monsters") and the game uses that collection for that job automatically. Every voice list has a **Hear** button. It plays ElevenLabs' free preview clip when there is one, so trying voices costs no credits.
+Collection titles that work: "AIDM - DM", "AIDM - Heros" (or Heroes), "AIDM - Monsters" and "AIDM - Merchants". The Merchants voice reads words in quotes when no monster is in the scene, such as shopkeepers and villagers. Change it under **Merchants and townsfolk**.
+5. Under **Monster voices by type** you can pick a voice for brutes, tricksters, sinister ones, dragons, and fey and druids. Every monster of that type uses it.
 
 The key is kept only on this iPad (never in a backup file or the code). Every line is saved on the iPad after it's made, so hearing it again costs no credits; **Forget saved lines** clears them. If there's no key, the key is wrong, the credits run out or the Wi-Fi drops, the iPad's own voices take over and a message says why. Voice lists and monster pools are in `js/eleven.js`.
 

@@ -180,7 +180,7 @@ function sheetVoiceSection(r, hero) {
   const elevenPicker = useEleven ? `
       <label class="sr-only" for="hero-eleven">ElevenLabs voice</label>
       <select id="hero-eleven" ${target} ${roster}>
-        <option value="" ${v.eleven ? '' : 'selected'}>Automatic (${esc(elevenVoiceName(auto))})</option>${ELEVEN_VOICES.map(x => `<option value="${x.id}" ${x.id === v.eleven ? 'selected' : ''}>${esc(x.name)} (${esc(x.about)})</option>`).join('')}
+        ${elevenVoiceOptions(v.eleven, auto)}
       </select>` : '';
   const devicePicker = voice.supported ? `
       ${useEleven ? '<div class="small">iPad voice, used if ElevenLabs can\'t be reached:</div>' : ''}
