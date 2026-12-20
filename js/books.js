@@ -723,7 +723,7 @@ function applyBookTurn(entry, turn) {
   entry.text = turn.narration || '...';
   entry.pending = false;
   entry.ai = true;
-  speak(entry.text, 'dm');
+  speak(entry.text, 'dm', { monster: sceneMonster(game.log.indexOf(entry)) });
   for (const c of turn.hp_changes || []) {
     const hero = heroByName(c.hero);
     const change = Math.trunc(Number(c.change) || 0);

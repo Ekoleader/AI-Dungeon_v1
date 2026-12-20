@@ -88,6 +88,16 @@ The iPad reads the Dungeon Master's story and Pip's answers aloud using its buil
 
 If you hear nothing: turn the iPad's volume up, make sure Silent mode is off (swipe down to Control Center), and tap anywhere in the game once, since Safari only allows sound after a tap. For richer voices, go to the iPad's **Settings → Accessibility → Spoken Content → Voices → English** and download an "Enhanced" or "Premium" voice. It will then show up in the game's voice list.
 
+### ElevenLabs character voices (optional)
+
+With your own [ElevenLabs](https://elevenlabs.io) API key, the game uses lifelike voices: one steady voice for the Dungeon Master, one for Pip, a different voice for each hero, and monster voices picked by monster type (no setup). Words in quotes in the story are read in the monster's voice when a monster is in the scene.
+
+1. In ElevenLabs, make an API key with only the **Text to Speech** permission and a monthly credit limit.
+2. In the game, open ⚙️ **Settings → Character voices (ElevenLabs)**, paste the key, tick **Use ElevenLabs voices**, pick the Dungeon Master's and Pip's voices, and tap **Test ElevenLabs**.
+3. To change a hero's voice, tap the hero to open their sheet and pick one under **their voice**. "Automatic" gives each hero in the party a different voice.
+
+The key is kept only on this iPad (never in a backup file or the code). Every line is saved on the iPad after it's made, so hearing it again costs no credits; **Forget saved lines** clears them. If there's no key, the key is wrong, the credits run out or the Wi-Fi drops, the iPad's own voices take over and a message says why. Voice lists and monster pools are in `js/eleven.js`.
+
 ### Keeping your key safe
 
 - The key is saved **only in that iPad's browser**. It is never added to this repository, so the public website doesn't contain it. Anyone else who visits the site plays with the written story, or adds their own key.
@@ -110,7 +120,8 @@ Claude is handed each scene's written text as "key facts" and asked to retell it
 | `js/dice.js` | Rolling dice (advantage, Halfling luck) and the spinning-die animation. | Make the animation longer by changing `duration`. |
 | `js/narrator.js` | Talks to Claude for the DM and Pip, with the offline fallbacks. | Rewrite `DM_SYSTEM` to make the narrator a pirate. |
 | `js/books.js` | 📚 My D&D books: stores your page photos in IndexedDB, has Claude read them, and runs book adventures with structured JSON answers (`bookTurnSchema()`). | Change `BOOK_DM_SYSTEM` to make fights shorter or longer. |
-| `js/voice.js` | Reads the story aloud with the browser's built-in speech (Web Speech API). | Change Pip's `pitch` to make the owl squeakier. |
+| `js/voice.js` | Reads the story aloud: one queue of lines, played by ElevenLabs or the browser's built-in speech (Web Speech API). | Change Pip's `pitch` to make the owl squeakier. |
+| `js/eleven.js` | ElevenLabs voices: who sounds like whom (`ELEVEN_HERO_POOL`, `ELEVEN_MONSTER_KIND`), the saved-clip cache and plain error messages. | Give the Ratmancer a spookier voice in `ELEVEN_MONSTER_KIND`. |
 | `js/app.js` | The game itself: draws each screen with `render()` and handles every tap through `data-action` attributes. | Find `case 'roll':` and follow what happens when you roll. |
 
 ### Simplified rules (on purpose)
@@ -124,7 +135,7 @@ To keep a first session smooth, a few D&D rules are simplified: a natural 20 alw
 
 ## The play screen (Crypt lantern look)
 
-- **Party** on the left. Tap a hero to open their full character sheet: hit points with − and + buttons, armour, abilities, saving throws, every skill, weapons, spells with tappable spell-slot gems, powers, features, equipment, and the hero's own voice (one of the iPad's voices, deep/normal/high). The voice is used when that hero speaks a line in the story. Custom ElevenLabs voices are planned for later (`speakAs` in `js/voice.js` is where they plug in).
+- **Party** on the left. Tap a hero to open their full character sheet: hit points with − and + buttons, armour, abilities, saving throws, every skill, weapons, spells with tappable spell-slot gems, powers, features, equipment, and the hero's own voice (one of the iPad's voices, deep/normal/high). The voice is used when that hero speaks a line in the story. With an ElevenLabs key, the sheet also has an ElevenLabs voice picker.
 - **Map or picture** above the story. In your own book adventures the Dungeon Master puts the right map on the table; it starts hidden under fog. Tap **Uncover** and rub the map with a finger to reveal the parts the party has explored (**Cover** puts fog back). The fog is saved with the adventure. In the built-in adventures this space shows the monster mini to put on the table.
 - **Map view / Story view** at the top switches between the map and a full-height story.
 - **Actions** on the right: Pip's tip, choices, dice and the Roll button.

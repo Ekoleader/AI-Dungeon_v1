@@ -8,7 +8,7 @@
 
 // Shown on the title screen so you can tell the iPad has the latest update.
 // Keep it the same as the ?v= numbers in index.html.
-const APP_VERSION = '2026-12-18h';
+const APP_VERSION = '2026-12-20a';
 
 let game = loadGame() || newState();
 let showTitle = true;   // always open on the title screen; "Continue" resumes
@@ -1005,7 +1005,7 @@ async function narrate(facts, brief) {
   entry.text = result.text;
   entry.pending = false;
   entry.ai = result.ai;
-  speak(entry.text, 'dm');
+  speak(entry.text, 'dm', { monster: sceneMonster(game.log.indexOf(entry)) });
   if (result.error) toast('🔮 The AI narrator is unavailable, so the written story takes over.');
   busy = false;
   save();
@@ -1418,6 +1418,7 @@ function openSettings() {
       <div class="button-row"><button class="big" data-action="test-voice">🔊 Test voice</button></div>`
       : '<p class="small">This browser can\'t speak aloud. Safari on iPad can.</p>'}
     </div>
+    ${elevenSettingsHtml(s)}
     <div class="setting">
       <div class="pick-label">AI Dungeon Master (Claude)</div>
       <p class="small">With an Anthropic API key, Claude narrates the story and Pip can answer any question. Without one, the game uses its written story. Get a key at console.anthropic.com. The key is stored only on this iPad, so only use your own key on your own device.</p>
@@ -1465,8 +1466,65 @@ function storeSettingsFromForm() {
   const s = loadSettings();
   s.apiKey = document.getElementById('api-key').value.trim();
   s.useAI = document.getElementById('use-ai').checked;
+  if (document.getElementById('eleven-key')) {
+    s.elevenKey = document.getElementById('eleven-key').value.trim();
+    s.elevenOn = document.getElementById('eleven-on').checked;
+    s.elevenDm = document.getElementById('eleven-dm').value;
+    s.elevenPip = document.getElementById('eleven-pip').value;
+  }
   saveSettings(s);
   resetClaudeClient();
+  elevenReset();
+}
+
+// ---- ElevenLabs voices (Settings) -------------------------------------------------------
+
+function elevenOptions(current) {
+  return ELEVEN_VOICES.map(v => `<option value="${v.id}" ${v.id === current ? 'selected' : ''}>${esc(v.name)} (${esc(v.about)})</option>`).join('');
+}
+
+function elevenSettingsHtml(s) {
+  return `
+    <div class="setting">
+      <div class="pick-label">Character voices (ElevenLabs)</div>
+      <p class="small">Lifelike voices: one steady voice for the Dungeon Master, one for Pip, a different voice for each hero, and monsters voiced by their type. Needs your own ElevenLabs API key (a key with only the Text to Speech permission is enough). The key is stored only on this iPad and is never put in a backup. Lines you've heard before are kept on this iPad, so they don't cost credits again. With no key, a wrong key or no credits left, the iPad's own voices read instead.</p>
+      <label>ElevenLabs API key<input type="password" id="eleven-key" value="${esc(s.elevenKey)}" placeholder="sk_..." autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <label class="toggle"><input type="checkbox" id="eleven-on" ${s.elevenOn ? 'checked' : ''}> Use ElevenLabs voices</label>
+      <label>Dungeon Master's voice<select id="eleven-dm">${elevenOptions(elevenDmVoice(s))}</select></label>
+      <label>Pip's voice<select id="eleven-pip">${elevenOptions(elevenPipVoice(s))}</select></label>
+      <p class="small">Heroes get a voice automatically: tap a hero to open their sheet and change it. Monsters need no setup.</p>
+      <div class="button-row">
+        <button class="big primary" data-action="save-settings">Save</button>
+        <button class="big" data-action="test-eleven">🔊 Test ElevenLabs</button>
+        <button class="big" data-action="clear-voices">🗑️ Forget saved lines</button>
+      </div>
+      <p class="small" id="eleven-status"></p>
+    </div>`;
+}
+
+async function testEleven() {
+  storeSettingsFromForm();
+  const status = document.getElementById('eleven-status');
+  const s = loadSettings();
+  if (!s.elevenKey) { status.textContent = 'Paste an ElevenLabs API key first.'; return; }
+  if (!audioContextClass()) { status.textContent = 'This browser can\'t play ElevenLabs voices. Safari on iPad can.'; return; }
+  stopSpeaking();
+  elevenUnlock();
+  status.textContent = `Asking ${elevenVoiceName(elevenDmVoice(s))} to clear their throat...`;
+  try {
+    const clip = await elevenClip('Hear me, adventurers! Danger stirs, and only you can stop it.', elevenDmVoice(s), 'dm');
+    status.textContent = s.elevenOn ? '✅ It works! Every line now uses ElevenLabs voices.' : '✅ The key works. Tick "Use ElevenLabs voices" and Save to hear them in the story.';
+    await elevenPlay(clip);
+  } catch (err) {
+    status.textContent = '❌ That didn\'t work: ' + (err instanceof ElevenError ? err.message : 'the voice couldn\'t be played') + '. The iPad\'s own voices will read until it\'s fixed.';
+  }
+}
+
+async function clearVoiceCache() {
+  const status = document.getElementById('eleven-status');
+  const n = await elevenCacheCount();
+  await elevenClearCache();
+  if (status) status.textContent = `Forgot ${n} saved ${n === 1 ? 'line' : 'lines'}. They'll be made again (using credits) the next time they're read.`;
 }
 
 async function testAI() {
@@ -1578,13 +1636,15 @@ document.addEventListener('click', event => {
     }
     case 'save-settings': storeSettingsFromForm(); closeModal(); toast('Settings saved.'); render(); break;
     case 'test-ai': testAI(); break;
+    case 'test-eleven': testEleven(); break;
+    case 'clear-voices': clearVoiceCache(); break;
     case 'test-voice':
       storeVoiceSettings();
       speak('Hear me, adventurers! Danger stirs, and only you can stop it.', 'dm');
       break;
     case 'speak': {
       const entry = game.log[Number(el.dataset.index)];
-      if (entry) speak(entry.text, entry.kind === 'pip' ? 'pip' : 'dm');
+      if (entry) speak(entry.text, entry.kind === 'pip' ? 'pip' : 'dm', { monster: sceneMonster(Number(el.dataset.index)) });
       break;
     }
     case 'toggle-pip': {
